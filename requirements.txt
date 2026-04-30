@@ -1,0 +1,17 @@
+pytest
+regex
+streamlit>=1.28.0
+
+# Optional: for enhanced linguistic analysis
+# Uncomment to use spaCy for POS tagging and lemmatization:
+# spacy
+# Run after installing: python -m spacy download de_core_news_sm
+
+# Uncomment to use DEMorphy for morphological decomposition:
+# Do not use `pip install demorphy` from PyPI; it is a security stub package.
+# The real DEMorphy project is hosted on GitHub and currently not straightforward on Windows/Python 3.12.
+
+# For SMOR integration:
+# Download SMOR from https://www.cis.uni-muenchen.de/~schmid/tools/SMOR/
+# Install and ensure the binary is in PATH, then use --use-smor flag
+# SMOR is a compiled tool, not a Python package

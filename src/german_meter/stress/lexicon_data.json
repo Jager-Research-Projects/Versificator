@@ -1,0 +1,57 @@
+{
+  "Liebe": {
+    "ipa": "ˈliːbə",
+    "source": "manual",
+    "confidence": 1.0
+  },
+  "verstehen": {
+    "ipa": "fɛɐˈʃteːən",
+    "source": "manual",
+    "confidence": 0.95
+  },
+  "Versicherung": {
+    "ipa": "fɛɐ̯ˈzɪçəʁʊŋ",
+    "source": "manual",
+    "confidence": 0.9
+  },
+  "Leben": {
+    "ipa": "ˈleːbən",
+    "source": "manual",
+    "confidence": 0.95
+  },
+  "über": {
+    "ipa": "ˈyːbɐ",
+    "source": "manual",
+    "confidence": 0.95
+  },
+  "allen": {
+    "ipa": "ˈalən",
+    "source": "manual",
+    "confidence": 0.9
+  },
+  "Gipfeln": {
+    "ipa": "ˈɡɪpfln",
+    "source": "manual",
+    "confidence": 0.85
+  },
+  "Ruh": {
+    "ipa": "ʁuː",
+    "source": "manual",
+    "confidence": 0.8
+  },
+  "Wolke": {
+    "ipa": "ˈvɔlkə",
+    "source": "manual",
+    "confidence": 0.9
+  },
+  "Wolken": {
+    "ipa": "ˈvɔlkn̩",
+    "source": "manual",
+    "confidence": 0.9
+  },
+  "Dunst": {
+    "ipa": "dʊnst",
+    "source": "manual",
+    "confidence": 0.9
+  }
+}

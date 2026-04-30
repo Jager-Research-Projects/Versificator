@@ -114,6 +114,25 @@ def _extract_punctuation(fragment: str) -> list[str]:
     return [ch for ch in fragment if not ch.isspace()]
 
 
+# Degree adverbs that are prosodically weak (clitic-like) when immediately
+# followed by an adjective or adverb.  In that position they behave like
+# pre-adjectival particles ("so hoch", "sehr schön") and should be treated
+# as function words regardless of POS assignment.
+_DEGREE_ADVERBS_BEFORE_ADJ = {
+    "so",
+    "sehr",
+    "recht",
+    "ganz",
+    "viel",
+    "wohl",
+    "fast",
+    "kaum",
+    "noch",
+    "doch",
+    "nun",
+}
+
+
 def enrich_tokens_with_spacy(tokens: list[Token], analyzer: SpacyAnalyzer) -> list[Token]:
     """Enrich tokens with spaCy linguistic features (lemma, POS, is_function_word override)."""
 
@@ -140,4 +159,18 @@ def enrich_tokens_with_spacy(tokens: list[Token], analyzer: SpacyAnalyzer) -> li
                 or is_inflected_pronominal_form(spacy_token.lemma)
             )
         enriched.append(token)
+
+    # ── Context-sensitive post-pass ───────────────────────────────────────
+    # Degree adverbs ("so", "sehr", …) immediately before an ADJ/ADV are
+    # prosodically weak pre-adjectival particles and should be treated as
+    # function words even when spaCy labels them ADV.
+    for i, token in enumerate(enriched):
+        if (
+            token.normalized in _DEGREE_ADVERBS_BEFORE_ADJ
+            and not token.is_function_word
+            and i + 1 < len(enriched)
+            and enriched[i + 1].pos in ("ADJ", "ADV")
+        ):
+            token.is_function_word = True
+
     return enriched

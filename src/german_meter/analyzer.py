@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from german_meter.meter.scorer import score_line
+from german_meter.meter.verse_forms import match_verse_forms
 from german_meter.models import AnalysisResult, StressCandidate, Token, TokenAnalysis
 from german_meter.morphology.compounds import split_compound
 from german_meter.morphology.inflection import (
@@ -47,7 +48,9 @@ def analyze_line(
     )
 
     ranked = score_line(token_analyses, top_k=top_k)
-    return AnalysisResult(line=line, tokens=tokens, candidates=ranked)
+    best_pattern = ranked[0].pattern if ranked else []
+    verse_forms = match_verse_forms(best_pattern, token_analyses)
+    return AnalysisResult(line=line, tokens=tokens, candidates=ranked, verse_form_matches=verse_forms)
 
 
 def build_token_analyses(

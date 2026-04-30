@@ -51,6 +51,16 @@ class TokenAnalysis:
 
 
 @dataclass(slots=True)
+class VerseFormMatch:
+    """Match of a verse line against a named verse form (Versmaß)."""
+
+    form_name: str
+    score: float
+    caesura_valid: bool | None  # None if form has no required caesura
+    notes: str = ""
+
+
+@dataclass(slots=True)
 class RankedCandidate:
     """Ranked metrical interpretation for the complete line."""
 
@@ -68,6 +78,7 @@ class AnalysisResult:
     line: str
     tokens: list[Token]
     candidates: list[RankedCandidate]
+    verse_form_matches: list[VerseFormMatch] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)

@@ -551,6 +551,51 @@ def _build_word_detail_result(
 
 
 
+def _render_verse_form_matches(result) -> None:
+    """Display verse form (Versmaß) matches for the analysed line."""
+    st.markdown("### Versmaß-Zuordnung")
+
+    if not result.verse_form_matches:
+        st.info(
+            "Kein bekanntes Versmaß konnte mit ausreichender Übereinstimmung zugeordnet werden. "
+            "Möglicherweise handelt es sich um ein freies oder unregelmäßiges Metrum."
+        )
+        return
+
+    best_pattern = result.candidates[0].pattern if result.candidates else []
+    pattern_symbols = " ".join("/" if v > 0 else "∪" for v in best_pattern)
+    st.caption(f"Analysiertes Betonungsmuster (bestes Kandidat): **{pattern_symbols}**")
+
+    _CAESURA_ICONS = {True: "✓", False: "✗", None: "—"}
+
+    for rank, match in enumerate(result.verse_form_matches, 1):
+        fit_pct = max(0.0, 1.0 - match.score) * 100
+        caesura_icon = _CAESURA_ICONS[match.caesura_valid]
+
+        with st.container(border=True):
+            col1, col2, col3 = st.columns([4, 1, 1])
+            with col1:
+                st.markdown(f"**{rank}. {match.form_name}**")
+                if match.notes:
+                    st.caption(match.notes)
+            with col2:
+                st.metric("Übereinstimmung", f"{fit_pct:.0f} %")
+            with col3:
+                if match.caesura_valid is None:
+                    caesura_label = "—"
+                elif match.caesura_valid:
+                    caesura_label = "✓ Zäsur OK"
+                else:
+                    caesura_label = "✗ Zäsur im Wort"
+                st.metric("Zäsur", caesura_label)
+
+    st.caption(
+        "**Hinweis:** Gleiche Silbenstrukturen können mehreren Versmaßen zugeordnet werden. "
+        "Die Übereinstimmung misst nur die metrische Passung, nicht Reim oder Strophenbau. "
+        "Eine Zäsur gilt als ungültig, wenn sie innerhalb eines Wortes fiele."
+    )
+
+
 def _render_ranked_candidates(result, output_format: str):
     st.markdown("### Top Metrical Candidates")
 
@@ -675,12 +720,15 @@ def _render_verse_analysis_tab():
                 "Für Fälle wie 'Titanen' oder 'Übermut' aktiviere in der Seitenleiste 'Use Wiktionary online lookup'."
             )
 
-        tab1, tab2, tab3, tab4 = st.tabs(["📈 Rankings", "🔤 Tokens", "📄 Raw Data", "ℹ️ Info"])
+        tab1, tab2, tab3, tab4, tab5 = st.tabs(["📈 Rankings", "🎼 Versmaße", "🔤 Tokens", "📄 Raw Data", "ℹ️ Info"])
 
         with tab1:
             _render_ranked_candidates(result, output_format)
 
         with tab2:
+            _render_verse_form_matches(result)
+
+        with tab3:
             st.markdown("### Token Analysis")
             top_pattern = result.candidates[0].pattern if result.candidates else []
             top_token_stress = dict(_token_stress_map(result.tokens, top_pattern))
@@ -697,7 +745,7 @@ def _render_verse_analysis_tab():
             ]
             st.dataframe(token_data, use_container_width=True)
 
-        with tab3:
+        with tab4:
             st.markdown("### JSON Output")
             output_json = json.dumps(result.to_dict(), indent=2, ensure_ascii=False)
             st.code(output_json, language="json")
@@ -710,7 +758,7 @@ def _render_verse_analysis_tab():
                     "application/json",
                 )
 
-        with tab4:
+        with tab5:
             st.markdown("### Analysis Information")
             col1, col2 = st.columns(2)
             with col1:

@@ -1,0 +1,271 @@
+"""Tests for verse form matching (Versmaß-Zuordnung)."""
+
+from __future__ import annotations
+
+import pytest
+
+from german_meter.meter.verse_forms import (
+    FLEX,
+    VERSE_FORMS,
+    VerseFormDefinition,
+    _caesura_ok,
+    _generate_alignments,
+    _positional_penalty,
+    _score_against_form,
+    _word_boundary_positions,
+    match_verse_forms,
+)
+from german_meter.models import StressCandidate, Token, TokenAnalysis, VerseFormMatch
+
+
+# ---------------------------------------------------------------------------
+# Helper
+# ---------------------------------------------------------------------------
+
+def _make_token_analyses(syllable_counts: list[int]) -> list[TokenAnalysis]:
+    """Build minimal TokenAnalysis objects from a list of per-token syllable counts."""
+    analyses = []
+    for i, n in enumerate(syllable_counts):
+        token = Token(text=f"word{i}", normalized=f"word{i}")
+        syllables = [f"syl{i}_{j}" for j in range(n)]
+        candidate = StressCandidate(pattern=[0] * n, confidence=1.0, source="test")
+        analyses.append(TokenAnalysis(token=token, syllables=syllables, stress_candidates=[candidate]))
+    return analyses
+
+
+# ---------------------------------------------------------------------------
+# _word_boundary_positions
+# ---------------------------------------------------------------------------
+
+def test_word_boundary_positions_single_token():
+    analyses = _make_token_analyses([3])
+    assert _word_boundary_positions(analyses) == {2}
+
+
+def test_word_boundary_positions_multiple_tokens():
+    analyses = _make_token_analyses([2, 3, 1])
+    # word 0: syllables 0-1, boundary at 1
+    # word 1: syllables 2-4, boundary at 4
+    # word 2: syllable 5, boundary at 5
+    assert _word_boundary_positions(analyses) == {1, 4, 5}
+
+
+# ---------------------------------------------------------------------------
+# _generate_alignments
+# ---------------------------------------------------------------------------
+
+def test_generate_alignments_same_length():
+    assert _generate_alignments(6, 6) == [(0, 0)]
+
+
+def test_generate_alignments_obs_longer_by_1():
+    result = _generate_alignments(7, 6)
+    assert (0, 0) in result
+    assert (1, 0) in result
+
+
+def test_generate_alignments_tmpl_longer_by_2():
+    result = _generate_alignments(4, 6)
+    assert (0, 0) in result
+    assert (0, 1) in result
+    assert (0, 2) in result
+
+
+def test_generate_alignments_too_different():
+    assert _generate_alignments(3, 10) == []
+
+
+# ---------------------------------------------------------------------------
+# _positional_penalty
+# ---------------------------------------------------------------------------
+
+def test_positional_penalty_perfect_iamb():
+    pattern = [0, 1, 0, 1]
+    template = [0, 1, 0, 1]
+    pen = _positional_penalty(pattern, template, 0, 0)
+    assert pen == 0.0
+
+
+def test_positional_penalty_strong_on_weak():
+    # Stressed on unstressed position → high penalty
+    pattern = [1, 0]
+    template = [0, 1]  # iamb
+    pen = _positional_penalty(pattern, template, 0, 0)
+    assert pen > 0.0
+
+
+def test_positional_penalty_flex_no_penalty():
+    pattern = [1, 0]
+    template = [FLEX, FLEX]
+    pen = _positional_penalty(pattern, template, 0, 0)
+    assert pen == 0.0
+
+
+# ---------------------------------------------------------------------------
+# _caesura_ok
+# ---------------------------------------------------------------------------
+
+def test_caesura_ok_at_word_boundary():
+    # Caesura after syllable 5, word ends at syllable 5
+    assert _caesura_ok((5,), obs_len=12, obs_off=0, tmpl_off=0, word_boundaries={5, 11})
+
+
+def test_caesura_not_ok_inside_word():
+    # Caesura after syllable 5, but syllable 5 is not a word end
+    assert not _caesura_ok((5,), obs_len=12, obs_off=0, tmpl_off=0, word_boundaries={3, 11})
+
+
+def test_caesura_ok_none_required():
+    # Form with no caesura: _caesura_ok is not called, but forms without caesurae
+    # return caesura_valid=None.
+    form = VerseFormDefinition("test", (0, 1, 0, 1))
+    assert form.caesurae == ()
+
+
+# ---------------------------------------------------------------------------
+# _score_against_form – exact matches
+# ---------------------------------------------------------------------------
+
+def test_score_iamb_4_perfect():
+    form = next(f for f in VERSE_FORMS if f.name == "Jambus, 4-hebig")
+    pattern = [0, 1, 0, 1, 0, 1, 0, 1]
+    score, cval = _score_against_form(pattern, form, set())
+    assert score == 0.0
+    assert cval is None
+
+
+def test_score_trochee_4_perfect():
+    form = next(f for f in VERSE_FORMS if f.name == "Trochäus, 4-hebig")
+    pattern = [1, 0, 1, 0, 1, 0, 1, 0]
+    score, cval = _score_against_form(pattern, form, set())
+    assert score == 0.0
+
+
+def test_score_alexandriner_correct_caesura():
+    form = next(f for f in VERSE_FORMS if f.name == "Alexandriner")
+    pattern = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
+    # word_boundaries: caesura after syllable 5 must be a word end
+    word_boundaries = {5, 11}
+    score, cval = _score_against_form(pattern, form, word_boundaries)
+    assert score == 0.0
+    assert cval is True
+
+
+def test_score_alexandriner_caesura_inside_word():
+    form = next(f for f in VERSE_FORMS if f.name == "Alexandriner")
+    pattern = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
+    # syllable 5 is NOT a word end → caesura penalty
+    word_boundaries = {3, 11}
+    score, cval = _score_against_form(pattern, form, word_boundaries)
+    assert cval is False
+    assert score > 0.0
+
+
+def test_score_too_different_length():
+    form = next(f for f in VERSE_FORMS if f.name == "Jambus, 4-hebig")
+    pattern = [0, 1] * 8  # 16 syllables vs 8-syllable form
+    score, _ = _score_against_form(pattern, form, set())
+    assert score == float("inf")
+
+
+def test_score_flexible_hex_accepts_stressed():
+    """Daktylischer Hexameter klassisch has FLEX positions accepting stressed."""
+    form = next(f for f in VERSE_FORMS if f.name == "Daktylischer Hexameter (klassisch)")
+    # Fill FLEX positions with stressed syllables
+    pattern = [1, 1, 1] * 4 + [1, 0, 0] + [1, 1]
+    score, _ = _score_against_form(pattern, form, set())
+    assert score < 1.0  # should still be a reasonable match
+
+
+def test_score_freier_knittelvers_accentual():
+    form = next(f for f in VERSE_FORMS if f.name == "Freier Knittelvers")
+    # 4 primary stresses interspersed with variable unstressed – perfect match
+    pattern = [0, 0, 1, 0, 1, 0, 0, 1, 0, 1]  # 4 stresses
+    score, cval = _score_against_form(pattern, form, set())
+    assert score == 0.0
+    assert cval is None
+
+
+def test_score_freier_knittelvers_wrong_stress_count():
+    form = next(f for f in VERSE_FORMS if f.name == "Freier Knittelvers")
+    pattern = [0, 1, 0, 1]  # only 2 stresses instead of 4
+    score, _ = _score_against_form(pattern, form, set())
+    assert score > 0.0
+
+
+# ---------------------------------------------------------------------------
+# match_verse_forms – integration
+# ---------------------------------------------------------------------------
+
+def test_match_verse_forms_blankvers():
+    """A perfect iambic pentameter should rank Blankvers among top results."""
+    # 5-hebiger Jambus: 10 syllables, word boundaries after each pair
+    analyses = _make_token_analyses([2, 2, 2, 2, 2])
+    pattern = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
+
+    matches = match_verse_forms(pattern, analyses)
+    names = [m.form_name for m in matches]
+    assert "Blankvers" in names
+    best_blank = next(m for m in matches if m.form_name == "Blankvers")
+    assert best_blank.score == 0.0
+
+
+def test_match_verse_forms_alexandriner_good_caesura():
+    """Alexandriner with a word boundary at syllable 5 should be valid."""
+    # Tokens: 3 + 3 syllables = 6 | 3 + 3 = 6 → word boundaries at 2, 5, 8, 11
+    analyses = _make_token_analyses([3, 3, 3, 3])
+    pattern = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
+
+    matches = match_verse_forms(pattern, analyses)
+    alex = next((m for m in matches if m.form_name == "Alexandriner"), None)
+    assert alex is not None
+    assert alex.caesura_valid is True
+
+
+def test_match_verse_forms_alexandriner_bad_caesura():
+    """Alexandriner where syllable 5 falls inside a word → caesura invalid."""
+    # One long token covers syllables 0-6 → word boundary at 6, not 5
+    analyses = _make_token_analyses([7, 5])
+    pattern = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
+
+    matches = match_verse_forms(pattern, analyses)
+    alex = next((m for m in matches if m.form_name == "Alexandriner"), None)
+    assert alex is not None
+    assert alex.caesura_valid is False
+
+
+def test_match_verse_forms_returns_verse_form_match_instances():
+    analyses = _make_token_analyses([2, 2])
+    pattern = [0, 1, 0, 1]
+    matches = match_verse_forms(pattern, analyses)
+    for m in matches:
+        assert isinstance(m, VerseFormMatch)
+
+
+def test_match_verse_forms_empty_pattern():
+    analyses = _make_token_analyses([2])
+    assert match_verse_forms([], analyses) == []
+
+
+def test_match_verse_forms_top_k_limits_results():
+    analyses = _make_token_analyses([2, 2, 2, 2])
+    pattern = [0, 1, 0, 1, 0, 1, 0, 1]
+    matches = match_verse_forms(pattern, analyses, top_k=3)
+    assert len(matches) <= 3
+
+
+def test_match_verse_forms_sorted_ascending():
+    analyses = _make_token_analyses([2, 2, 2])
+    pattern = [0, 1, 0, 1, 0, 1]
+    matches = match_verse_forms(pattern, analyses)
+    scores = [m.score for m in matches]
+    assert scores == sorted(scores)
+
+
+def test_verse_forms_catalogue_not_empty():
+    assert len(VERSE_FORMS) > 20
+
+
+def test_verse_forms_all_have_non_empty_pattern():
+    for form in VERSE_FORMS:
+        assert len(form.pattern) > 0, f"{form.name} has empty pattern"

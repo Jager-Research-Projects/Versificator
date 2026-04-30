@@ -70,6 +70,28 @@ Enable Wiktionary lookup as an additional online source:
 python -m german_meter.cli "Über allen Gipfeln ist Ruh" --use-wiktionary
 ```
 
+### Wiktionary User-Agent Configuration (recommended)
+
+Wikimedia requires API clients to send an identifiable User-Agent, ideally with project URL and contact address.
+This helps prevent stricter anonymous throttling and makes rate-limit handling more predictable.
+
+Create a local `.env` file in the project root:
+
+```dotenv
+WIKTIONARY_APP_NAME=Versificator
+WIKTIONARY_APP_VERSION=1.0
+WIKTIONARY_PROJECT_URL=https://github.com/Jager-Research-Projects/Versificator
+WIKTIONARY_CONTACT_EMAIL=your.email@example.com
+```
+
+How to keep values safely:
+
+- `.env` is ignored by git and should contain your real contact email.
+- `.env.example` is versioned and documents the required keys without exposing personal data.
+- You can also set the same keys via OS environment variables; they override values from `.env`.
+
+Without URL/email, the app falls back to a generic project User-Agent and may hit stricter Wikimedia rate limits.
+
 Enable spaCy for POS tagging and better function-word detection (requires spaCy and de_core_news_sm):
 
 ```bash

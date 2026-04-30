@@ -34,5 +34,10 @@ Thumbs.db
 # Local temporary/debug files
 tmp_*.py
 
+# Environment configuration
+.env
+.env.*
+!.env.example
+
 # Large local assets
 tools/smor/SMOR-linux.zip

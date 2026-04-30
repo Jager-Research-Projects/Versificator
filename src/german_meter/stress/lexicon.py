@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -102,13 +103,16 @@ class DadLexicon:
 class WiktionaryLexicon:
     """Fetch IPA from German Wiktionary via MediaWiki API."""
 
-    _USER_AGENT = "Versificator/1.0 (local development; Wiktionary IPA lookup)"
+    _DEFAULT_APP_NAME = "Versificator"
+    _DEFAULT_APP_VERSION = "1.0"
+    _DEFAULT_USER_AGENT = "Versificator/1.0 (Wiktionary IPA lookup)"
     _IPA_RE = re.compile(r"/(.+?)/")
     _TEMPLATE_RE = re.compile(r"\{\{(?:Lautschrift|IPA)\|([^}|]+)")
     _SHARED_CACHE: dict[tuple[str, str], list[LexiconEntry]] = {}
     _SHARED_STATUS_CACHE: dict[tuple[str, str], str] = {}
     _COOLDOWN_UNTIL: dict[str, float] = {}
     _DEFAULT_RATE_LIMIT_COOLDOWN_SECONDS = 30.0
+    _ENV_FILE_CACHE: dict[str, str] | None = None
 
     def __init__(self, language: str = "de"):
         self._language = language
@@ -120,6 +124,7 @@ class WiktionaryLexicon:
         cls._SHARED_CACHE.clear()
         cls._SHARED_STATUS_CACHE.clear()
         cls._COOLDOWN_UNTIL.clear()
+        cls._ENV_FILE_CACHE = None
 
     @classmethod
     def get_rate_limit_cooldown_remaining(cls, language: str = "de") -> float:
@@ -176,7 +181,7 @@ class WiktionaryLexicon:
         url = f"https://{self._language}.wiktionary.org/w/api.php?{params}"
 
         try:
-            request = Request(url, headers={"User-Agent": self._USER_AGENT})
+            request = Request(url, headers={"User-Agent": self._build_user_agent()})
             with urlopen(request, timeout=4.0) as response:
                 payload = json.loads(response.read().decode("utf-8"))
         except HTTPError as error:
@@ -224,6 +229,49 @@ class WiktionaryLexicon:
     @staticmethod
     def _should_cache_empty_result(status: str) -> bool:
         return status in {"no_entry", "no_ipa_found"}
+
+    @classmethod
+    def _build_user_agent(cls) -> str:
+        app_name = cls._get_config_value("WIKTIONARY_APP_NAME", cls._DEFAULT_APP_NAME)
+        app_version = cls._get_config_value("WIKTIONARY_APP_VERSION", cls._DEFAULT_APP_VERSION)
+        project_url = cls._get_config_value("WIKTIONARY_PROJECT_URL")
+        contact_email = cls._get_config_value("WIKTIONARY_CONTACT_EMAIL")
+
+        if project_url and contact_email:
+            return f"{app_name}/{app_version} ({project_url}; {contact_email})"
+        if project_url:
+            return f"{app_name}/{app_version} ({project_url})"
+        if contact_email:
+            return f"{app_name}/{app_version} ({contact_email})"
+        return cls._DEFAULT_USER_AGENT
+
+    @classmethod
+    def _get_config_value(cls, key: str, default: str | None = None) -> str | None:
+        value = os.getenv(key)
+        if value:
+            return value.strip()
+
+        if cls._ENV_FILE_CACHE is None:
+            cls._ENV_FILE_CACHE = cls._read_env_file(Path.cwd() / ".env")
+
+        file_value = cls._ENV_FILE_CACHE.get(key)
+        if file_value:
+            return file_value.strip()
+        return default
+
+    @staticmethod
+    def _read_env_file(path: Path) -> dict[str, str]:
+        if not path.exists():
+            return {}
+
+        data: dict[str, str] = {}
+        for line in path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#") or "=" not in stripped:
+                continue
+            key, value = stripped.split("=", 1)
+            data[key.strip()] = value.strip().strip('"').strip("'")
+        return data
 
     @classmethod
     def _extract_ipa_candidates(cls, wikitext: str) -> list[str]:

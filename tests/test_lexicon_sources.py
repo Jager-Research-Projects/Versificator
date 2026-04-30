@@ -79,6 +79,20 @@ def test_wiktionary_fetch_wikitext_uses_user_agent(monkeypatch):
     assert "Versificator" in captured["user_agent"]
 
 
+def test_wiktionary_user_agent_uses_env_configuration(monkeypatch):
+    WiktionaryLexicon.clear_shared_cache()
+    monkeypatch.setenv("WIKTIONARY_APP_NAME", "Versificator")
+    monkeypatch.setenv("WIKTIONARY_APP_VERSION", "2.1")
+    monkeypatch.setenv("WIKTIONARY_PROJECT_URL", "https://github.com/Jager-Research-Projects/Versificator")
+    monkeypatch.setenv("WIKTIONARY_CONTACT_EMAIL", "thomas.ralf.jaeger@univie.ac.at")
+
+    user_agent = WiktionaryLexicon._build_user_agent()
+
+    assert user_agent.startswith("Versificator/2.1")
+    assert "https://github.com/Jager-Research-Projects/Versificator" in user_agent
+    assert "thomas.ralf.jaeger@univie.ac.at" in user_agent
+
+
 def test_wiktionary_cache_is_shared_across_instances(monkeypatch):
     captured = {"calls": 0}
     WiktionaryLexicon.clear_shared_cache()

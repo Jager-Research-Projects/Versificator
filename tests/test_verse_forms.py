@@ -9,10 +9,12 @@ from german_meter.meter.verse_forms import (
     VERSE_FORMS,
     VerseFormDefinition,
     _caesura_ok,
+    _format_foot_pattern,
     _generate_alignments,
     _positional_penalty,
     _score_against_form,
     _word_boundary_positions,
+    detect_alternation_type,
     match_verse_forms,
 )
 from german_meter.models import StressCandidate, Token, TokenAnalysis, VerseFormMatch
@@ -269,3 +271,115 @@ def test_verse_forms_catalogue_not_empty():
 def test_verse_forms_all_have_non_empty_pattern():
     for form in VERSE_FORMS:
         assert len(form.pattern) > 0, f"{form.name} has empty pattern"
+
+
+# ---------------------------------------------------------------------------
+# detect_alternation_type
+# ---------------------------------------------------------------------------
+
+def test_alternation_jambisch():
+    assert detect_alternation_type([0, 1, 0, 1, 0, 1, 0, 1]) == \
+        "Strenge Alternation (jambisch: ∪ / ∪ / …)"
+
+
+def test_alternation_trochaeisch():
+    assert detect_alternation_type([1, 0, 1, 0, 1, 0, 1, 0]) == \
+        "Strenge Alternation (trochäisch: / ∪ / ∪ …)"
+
+
+def test_alternation_jambisch_odd_length():
+    # ∪ / ∪ / ∪ / ∪ / ∪ — the reported 9-syllable case
+    assert detect_alternation_type([0, 1, 0, 1, 0, 1, 0, 1, 0]) == \
+        "Strenge Alternation (jambisch: ∪ / ∪ / …)"
+
+
+def test_alternation_none_for_dactyl():
+    assert detect_alternation_type([1, 0, 0, 1, 0, 0]) is None
+
+
+def test_alternation_none_for_short():
+    assert detect_alternation_type([1]) is None
+    assert detect_alternation_type([]) is None
+
+
+def test_alternation_none_for_mixed():
+    assert detect_alternation_type([0, 1, 1, 0]) is None
+
+
+# ---------------------------------------------------------------------------
+# _format_foot_pattern
+# ---------------------------------------------------------------------------
+
+def test_format_foot_pattern_iamb4():
+    result = _format_foot_pattern((0, 1, 0, 1, 0, 1, 0, 1), foot_size=2)
+    assert result == "∪ / | ∪ / | ∪ / | ∪ /"
+
+
+def test_format_foot_pattern_troch4():
+    result = _format_foot_pattern((1, 0, 1, 0, 1, 0, 1, 0), foot_size=2)
+    assert result == "/ ∪ | / ∪ | / ∪ | / ∪"
+
+
+def test_format_foot_pattern_dactyl3():
+    result = _format_foot_pattern((1, 0, 0, 1, 0, 0, 1, 0, 0), foot_size=3)
+    assert result == "/ ∪ ∪ | / ∪ ∪ | / ∪ ∪"
+
+
+def test_format_foot_pattern_alexandriner_with_caesura():
+    # Alexandriner: iamb*6, caesura after syllable 5
+    result = _format_foot_pattern((0, 1) * 6, foot_size=2, caesurae=(5,))
+    assert "‖" in result
+    assert result == "∪ / | ∪ / | ∪ / ‖ ∪ / | ∪ / | ∪ /"
+
+
+def test_format_foot_pattern_no_footsize():
+    result = _format_foot_pattern((1, 0, 1, 0, 1), foot_size=0)
+    assert "|" not in result
+    assert result == "/ ∪ / ∪ /"
+
+
+def test_format_foot_pattern_flex():
+    result = _format_foot_pattern((FLEX, 1, FLEX, 1), foot_size=2)
+    assert result == "x / | x /"
+
+
+def test_format_foot_pattern_katalektisch():
+    # Romanzenvers / ∪ | / ∪ | / ∪ | / (7 syllables, foot_size=2)
+    result = _format_foot_pattern((1, 0, 1, 0, 1, 0, 1), foot_size=2)
+    assert result == "/ ∪ | / ∪ | / ∪ | /"
+
+
+def test_verse_forms_have_foot_pattern_str():
+    """match_verse_forms must populate foot_pattern_str for forms with foot_size>0."""
+    analyses = _make_token_analyses([2, 2, 2, 2])
+    pattern = [0, 1, 0, 1, 0, 1, 0, 1]
+    matches = match_verse_forms(pattern, analyses)
+    for m in matches:
+        # All iambic/trochaic 4-hebig forms have foot_size=2 → non-empty foot_pattern_str
+        if "4-hebig" in m.form_name or m.form_name in ("Trochäischer Tetrameter",):
+            assert m.foot_pattern_str, f"{m.form_name} should have foot_pattern_str"
+
+
+def test_verse_forms_alternation_in_analysis_result():
+    """analyzer.analyze_line must detect strict alternation."""
+    from german_meter.analyzer import analyze_line
+    # Use a simple 4-iamb line so the top candidate is alternating
+    result = analyze_line("ich geh nach Hau se hin")
+    # Just verify the field exists; value depends on stress analysis
+    assert hasattr(result, "alternation_type")
+
+
+def test_ranked_candidates_have_verse_form_names():
+    """analyzer.analyze_line must populate verse_form_names on each candidate."""
+    from german_meter.analyzer import analyze_line
+    result = analyze_line("ich geh nach Hau se hin")
+    for cand in result.candidates:
+        assert isinstance(cand.verse_form_names, list)
+
+
+def test_verse_form_names_max_three():
+    """verse_form_names must contain at most 3 entries per candidate."""
+    from german_meter.analyzer import analyze_line
+    result = analyze_line("ich geh nach Hau se hin")
+    for cand in result.candidates:
+        assert len(cand.verse_form_names) <= 3

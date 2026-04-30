@@ -82,6 +82,13 @@ WIKTIONARY_APP_NAME=Versificator
 WIKTIONARY_APP_VERSION=1.0
 WIKTIONARY_PROJECT_URL=https://github.com/Jager-Research-Projects/Versificator
 WIKTIONARY_CONTACT_EMAIL=your.email@example.com
+WIKTIONARY_APP_DESCRIPTION=German verse meter analysis
+```
+
+Effective User-Agent format used by the app:
+
+```text
+AppName/Version (ProjectURL; ContactEmail; Description)
 ```
 
 How to keep values safely:

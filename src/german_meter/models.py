@@ -58,6 +58,7 @@ class VerseFormMatch:
     score: float
     caesura_valid: bool | None  # None if form has no required caesura
     notes: str = ""
+    foot_pattern_str: str = ""  # formatted template, e.g. '∪ / | ∪ / | ∪ /'
 
 
 @dataclass(slots=True)
@@ -69,6 +70,7 @@ class RankedCandidate:
     score: float
     cadence: str
     source_notes: list[str]
+    verse_form_names: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -79,6 +81,7 @@ class AnalysisResult:
     tokens: list[Token]
     candidates: list[RankedCandidate]
     verse_form_matches: list[VerseFormMatch] = field(default_factory=list)
+    alternation_type: str | None = None  # e.g. 'Strenge Alternation (jambisch: ∪ / ∪ / …)'
 
     def to_dict(self) -> dict:
         return asdict(self)

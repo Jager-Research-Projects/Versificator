@@ -26,6 +26,8 @@ _STRONG_ON_WEAK: float = 3.0   # stressed observed on unstressed template slot
 _WEAK_ON_STRONG: float = 1.5   # unstressed observed on stressed template slot
 _UNMATCHED_POS: float = 1.0    # syllable with no corresponding template position
 _CAESURA_PENALTY: float = 0.25  # added to score when required caesura falls inside a word
+_AUFTAKT_PENALTY: float = 0.5   # reduced cost for an unstressed anacrusis (Auftakt)
+_CADENCE_WEIGHT: float = 0.5    # linear end-weighting factor; last position gets (1+_CADENCE_WEIGHT)× weight
 
 
 # ------------------------------------------------------------------
@@ -41,6 +43,7 @@ class VerseFormDefinition:
     caesurae: tuple[int, ...] = ()  # syllable indices after which caesura is required
     notes: str = ""
     accentual: bool = False         # True → only stress *count* matters (Knittelvers)
+    foot_size: int = 0              # foot length in syllables; 0 = no foot bars
 
 
 # ------------------------------------------------------------------
@@ -262,8 +265,59 @@ VERSE_FORMS: list[VerseFormDefinition] = _build_forms()
 
 
 # ------------------------------------------------------------------
-# Word boundary helper
+# Symbol mapping and pattern formatting
 # ------------------------------------------------------------------
+
+_SYM: dict[int, str] = {FLEX: "x", 0: "∪", 1: "/"}
+
+
+def _format_foot_pattern(
+    pattern: tuple[int, ...],
+    foot_size: int,
+    caesurae: tuple[int, ...] = (),
+) -> str:
+    """Format a pattern tuple into a human-readable string with foot bars.
+
+    Uses ``|`` for foot boundaries, ``‖`` for required caesurae,
+    ``/`` for stressed, ``∪`` for unstressed, ``x`` for free (FLEX) positions.
+    When *foot_size* < 2 only caesura markers are inserted.
+    """
+    syms = [_SYM.get(p, "?") for p in pattern]
+    parts: list[str] = []
+    for i, s in enumerate(syms):
+        if i > 0:
+            is_caesura = (i - 1) in caesurae
+            is_foot_bar = foot_size >= 2 and i % foot_size == 0
+            if is_caesura:
+                parts.append("‖")
+            elif is_foot_bar:
+                parts.append("|")
+        parts.append(s)
+    return " ".join(parts)
+
+
+def detect_alternation_type(pattern: list[int]) -> str | None:
+    """Return a description string if *pattern* is strictly alternating.
+
+    Strict alternation means every stressed syllable is surrounded by
+    unstressed ones (or vice versa) with no exceptions.
+
+    Returns:
+        ``'Strenge Alternation (jambisch: ∪ / ∪ / …)'`` if the pattern starts
+        with an unstressed syllable and strictly alternates;
+        ``'Strenge Alternation (trochäisch: / ∪ / ∪ …)'`` if it starts stressed;
+        ``None`` otherwise.
+    """
+    if len(pattern) < 2:
+        return None
+    norm = [min(v, 1) for v in pattern]
+    # Jambisch: even positions unstressed (0), odd positions stressed (1)
+    if all(norm[i] == i % 2 for i in range(len(norm))):
+        return "Strenge Alternation (jambisch: ∪ / ∪ / …)"
+    # Trochäisch: even positions stressed (1), odd positions unstressed (0)
+    if all(norm[i] == (i + 1) % 2 for i in range(len(norm))):
+        return "Strenge Alternation (trochäisch: / ∪ / ∪ …)"
+    return None
 
 def _word_boundary_positions(token_analyses: list[TokenAnalysis]) -> set[int]:
     """Return the 0-based syllable indices that are the *last* syllable of a word.
@@ -311,23 +365,63 @@ def _generate_alignments(obs_len: int, tmpl_len: int) -> list[tuple[int, int]]:
 
 def _positional_penalty(observed: list[int], template: list[int],
                         obs_off: int, tmpl_off: int) -> float:
-    """Compute the raw (un-normalised) penalty for one alignment."""
+    """Compute the raw (un-normalised) penalty for one alignment.
+
+    Head penalties:
+    - Skipped initial template positions (tmpl_off > 0): a dropped *stressed*
+      template slot costs _WEAK_ON_STRONG; an unstressed slot costs _UNMATCHED_POS.
+      This prevents a shorter observed sequence from silently absorbing an entire
+      stressed template position at no cost (e.g. matching a 9-syllable verse
+      against a 10-syllable form by dropping the first / position).
+    - Skipped initial observed syllables (obs_off > 0): an unstressed initial
+      syllable is a legitimate Auftakt (anacrusis) and costs only _AUFTAKT_PENALTY;
+      a stressed initial syllable costs the full _UNMATCHED_POS.
+
+    Cadence weighting: overlap positions are weighted linearly, so the final
+    position has weight (1 + _CADENCE_WEIGHT) and the first position weight 1.
+    This reflects the metrical principle that the verse ending (Kadenz) is more
+    diagnostic than the beginning.
+    """
+    penalty = 0.0
+
+    # ── Head penalty: skipped initial template positions ──────────
+    for i in range(tmpl_off):
+        t = template[i]
+        if t == FLEX:
+            pass
+        elif t == 1:
+            penalty += _WEAK_ON_STRONG   # missing stressed position from template head
+        else:
+            penalty += _UNMATCHED_POS
+
+    # ── Head penalty: skipped initial observed syllables (Auftakt) ─
+    for i in range(obs_off):
+        o = observed[i]
+        if o == 0:
+            penalty += _AUFTAKT_PENALTY  # clean unstressed anacrusis → low cost
+        else:
+            penalty += _UNMATCHED_POS    # stressed anacrusis → full cost
+
+    # ── Overlap scoring with cadence weighting ────────────────────
     obs_rem = observed[obs_off:]
     tmpl_rem = template[tmpl_off:]
     n = min(len(obs_rem), len(tmpl_rem))
-    penalty = 0.0
     for i in range(n):
         o = obs_rem[i]
         t = tmpl_rem[i]
         if t == FLEX:
             continue
+        # Linear weight: first position = 1.0, last position = 1 + _CADENCE_WEIGHT
+        w = 1.0 + _CADENCE_WEIGHT * i / max(n - 1, 1)
         if t == 1 and o == 0:
-            penalty += _WEAK_ON_STRONG
+            penalty += _WEAK_ON_STRONG * w
         elif t == 0 and o >= 1:
-            penalty += _STRONG_ON_WEAK
-    # Unmatched tail positions
+            penalty += _STRONG_ON_WEAK * w
+
+    # ── Unmatched tail positions ──────────────────────────────────
     unmatched = abs(len(obs_rem) - len(tmpl_rem))
     penalty += unmatched * _UNMATCHED_POS
+
     return penalty
 
 
@@ -435,6 +529,7 @@ def match_verse_forms(
                 score=round(score, 4),
                 caesura_valid=caesura_valid,
                 notes=form.notes,
+                foot_pattern_str=_format_foot_pattern(form.pattern, form.foot_size, form.caesurae),
             ))
 
     results.sort(key=lambda m: m.score)

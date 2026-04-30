@@ -555,6 +555,10 @@ def _render_verse_form_matches(result) -> None:
     """Display verse form (Versmaß) matches for the analysed line."""
     st.markdown("### Versmaß-Zuordnung")
 
+    # ── Alternation badge ───────────────────────────────────
+    if result.alternation_type:
+        st.info(f"🔁 **{result.alternation_type}** — jede Silbe wechselt regelmäßig zwischen betont und unbetont, unabhängig von der konkreten Versmaß-Zuordnung.")
+
     if not result.verse_form_matches:
         st.info(
             "Kein bekanntes Versmaß konnte mit ausreichender Übereinstimmung zugeordnet werden. "
@@ -564,22 +568,40 @@ def _render_verse_form_matches(result) -> None:
 
     best_pattern = result.candidates[0].pattern if result.candidates else []
     pattern_symbols = " ".join("/" if v > 0 else "∪" for v in best_pattern)
-    st.caption(f"Analysiertes Betonungsmuster (bestes Kandidat): **{pattern_symbols}**")
+    st.caption(f"Analysiertes Betonungsmuster (bester Kandidat): **{pattern_symbols}**")
 
-    _CAESURA_ICONS = {True: "✓", False: "✗", None: "—"}
+    # Group forms by foot_pattern_str so identical patterns are visually clustered
+    seen_patterns: dict[str, int] = {}  # pattern_str -> rank of first occurrence
 
     for rank, match in enumerate(result.verse_form_matches, 1):
         fit_pct = max(0.0, 1.0 - match.score) * 100
-        caesura_icon = _CAESURA_ICONS[match.caesura_valid]
+
+        # Colour-code the fit percentage
+        if fit_pct >= 90:
+            fit_label = f"✅ {fit_pct:.0f} %"
+        elif fit_pct >= 70:
+            fit_label = f"🟡 {fit_pct:.0f} %"
+        else:
+            fit_label = f"🔴 {fit_pct:.0f} %"
+
+        # Detect whether this foot pattern was already shown
+        fp = match.foot_pattern_str
+        is_duplicate_pattern = fp and fp in seen_patterns
+        if fp:
+            seen_patterns.setdefault(fp, rank)
 
         with st.container(border=True):
             col1, col2, col3 = st.columns([4, 1, 1])
             with col1:
                 st.markdown(f"**{rank}. {match.form_name}**")
+                # Takteinteilung
+                if fp:
+                    same_as = f" \u2014 selbe Taktstruktur wie Nr. {seen_patterns[fp]}" if is_duplicate_pattern else ""
+                    st.markdown(f"`{fp}`{same_as}")
                 if match.notes:
                     st.caption(match.notes)
             with col2:
-                st.metric("Übereinstimmung", f"{fit_pct:.0f} %")
+                st.metric("Übereinstimmung", fit_label)
             with col3:
                 if match.caesura_valid is None:
                     caesura_label = "—"
@@ -592,7 +614,8 @@ def _render_verse_form_matches(result) -> None:
     st.caption(
         "**Hinweis:** Gleiche Silbenstrukturen können mehreren Versmaßen zugeordnet werden. "
         "Die Übereinstimmung misst nur die metrische Passung, nicht Reim oder Strophenbau. "
-        "Eine Zäsur gilt als ungültig, wenn sie innerhalb eines Wortes fiele."
+        "Eine Zäsur gilt als ungültig, wenn sie innerhalb eines Wortes fiele. "
+        "Freie Füllungen (Knittelvers) sind mit ``x`` gekennzeichnet."
     )
 
 
@@ -625,6 +648,10 @@ def _render_ranked_candidates(result, output_format: str):
 
             pattern_visual = " ".join(["**/**" if value > 0 else "∪" for value in candidate.pattern])
             st.markdown(f"**Pattern:** {pattern_visual}")
+
+            if candidate.verse_form_names:
+                names_str = ", ".join(candidate.verse_form_names)
+                st.markdown(f"**Versmaß:** {names_str}")
 
             token_stress = _token_stress_map(result.tokens, candidate.pattern)
             token_stress_text = ", ".join(f"{token}={stress}" for token, stress in token_stress)

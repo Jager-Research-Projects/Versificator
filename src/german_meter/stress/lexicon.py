@@ -105,6 +105,7 @@ class WiktionaryLexicon:
 
     _DEFAULT_APP_NAME = "Versificator"
     _DEFAULT_APP_VERSION = "1.0"
+    _DEFAULT_APP_DESCRIPTION = "German verse meter analysis"
     _DEFAULT_USER_AGENT = "Versificator/1.0 (Wiktionary IPA lookup)"
     _IPA_RE = re.compile(r"/(.+?)/")
     _TEMPLATE_RE = re.compile(r"\{\{(?:Lautschrift|IPA)\|([^}|]+)")
@@ -236,13 +237,19 @@ class WiktionaryLexicon:
         app_version = cls._get_config_value("WIKTIONARY_APP_VERSION", cls._DEFAULT_APP_VERSION)
         project_url = cls._get_config_value("WIKTIONARY_PROJECT_URL")
         contact_email = cls._get_config_value("WIKTIONARY_CONTACT_EMAIL")
+        description = cls._get_config_value("WIKTIONARY_APP_DESCRIPTION", cls._DEFAULT_APP_DESCRIPTION)
 
-        if project_url and contact_email:
-            return f"{app_name}/{app_version} ({project_url}; {contact_email})"
+        metadata: list[str] = []
         if project_url:
-            return f"{app_name}/{app_version} ({project_url})"
+            metadata.append(project_url)
         if contact_email:
-            return f"{app_name}/{app_version} ({contact_email})"
+            metadata.append(contact_email)
+        if description:
+            metadata.append(description)
+
+        if metadata:
+            return f"{app_name}/{app_version} ({'; '.join(metadata)})"
+
         return cls._DEFAULT_USER_AGENT
 
     @classmethod

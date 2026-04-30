@@ -258,6 +258,80 @@ def _build_forms() -> list[VerseFormDefinition]:
         notes="Mittlerer Fuß als Kretikus statt Daktylus",
     ))
 
+    # ── Nibelungen-Langzeilen ──────────────────────────────────────────────
+    # Pattern without optional anacrusis: the matching engine detects anacrusis
+    # via obs_off > 0.  Caesura after position 7 (end of 4th foot = Mittelzäsur).
+
+    # x / x / x / x / ‖ x / x / x / ∪  (15 positions)
+    forms.append(VerseFormDefinition(
+        "Nibelungen-Langzeile, 4+3, weiblicher Schluss",
+        (FLEX, 1, FLEX, 1, FLEX, 1, FLEX, 1, FLEX, 1, FLEX, 1, FLEX, 1, 0),
+        caesurae=(7,),
+        foot_size=2,
+        notes="Nibelungenstrophe; 4+3 Hebungen; Senkung flexibel; weibliche Kadenz",
+    ))
+    # x / x / x / x / ‖ x / x / x /  (14 positions)
+    forms.append(VerseFormDefinition(
+        "Nibelungen-Langzeile, 4+3, männlicher Schluss",
+        (FLEX, 1, FLEX, 1, FLEX, 1, FLEX, 1, FLEX, 1, FLEX, 1, FLEX, 1),
+        caesurae=(7,),
+        foot_size=2,
+        notes="Nibelungenstrophe; 4+3 Hebungen; Senkung flexibel; männliche Kadenz",
+    ))
+    # x / x / x / x / ‖ x / x / x / x / ∪  (17 positions)
+    forms.append(VerseFormDefinition(
+        "Nibelungen-Langzeile, 4+4, weiblicher Schluss",
+        (FLEX, 1, FLEX, 1, FLEX, 1, FLEX, 1, FLEX, 1, FLEX, 1, FLEX, 1, FLEX, 1, 0),
+        caesurae=(7,),
+        foot_size=2,
+        notes="Nibelungenstrophe; 4+4 Hebungen; Senkung flexibel; weibliche Kadenz",
+    ))
+    # x / x / x / x / ‖ x / x / x / x /  (16 positions)
+    forms.append(VerseFormDefinition(
+        "Nibelungen-Langzeile, 4+4, männlicher Schluss",
+        (FLEX, 1, FLEX, 1, FLEX, 1, FLEX, 1, FLEX, 1, FLEX, 1, FLEX, 1, FLEX, 1),
+        caesurae=(7,),
+        foot_size=2,
+        notes="Nibelungenstrophe; 4+4 Hebungen; Senkung flexibel; männliche Kadenz",
+    ))
+
+    # ── Uhland-Langzeilen ──────────────────────────────────────────────────
+    # Stricter than Nibelungen: purely iambic (∪ /), no FLEX in Senkung.
+    # Still allows optional anacrusis at the start (handled by alignment).
+
+    # ∪ / ∪ / ∪ / ∪ / ‖ ∪ / ∪ / ∪ / ∪  (15 positions)
+    forms.append(VerseFormDefinition(
+        "Uhland-Langzeile, 4+3, weiblicher Schluss",
+        (0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0),
+        caesurae=(7,),
+        foot_size=2,
+        notes="Uhland-Typ; strenge jambische Alternation; 4+3 Hebungen; weibliche Kadenz",
+    ))
+    # ∪ / ∪ / ∪ / ∪ / ‖ ∪ / ∪ / ∪ /  (14 positions)
+    forms.append(VerseFormDefinition(
+        "Uhland-Langzeile, 4+3, männlicher Schluss",
+        (0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1),
+        caesurae=(7,),
+        foot_size=2,
+        notes="Uhland-Typ; strenge jambische Alternation; 4+3 Hebungen; männliche Kadenz",
+    ))
+    # ∪ / ∪ / ∪ / ∪ / ‖ ∪ / ∪ / ∪ / ∪ / ∪  (17 positions)
+    forms.append(VerseFormDefinition(
+        "Uhland-Langzeile, 4+4, weiblicher Schluss",
+        (0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0),
+        caesurae=(7,),
+        foot_size=2,
+        notes="Uhland-Typ; strenge jambische Alternation; 4+4 Hebungen; weibliche Kadenz",
+    ))
+    # ∪ / ∪ / ∪ / ∪ / ‖ ∪ / ∪ / ∪ / ∪ /  (16 positions)
+    forms.append(VerseFormDefinition(
+        "Uhland-Langzeile, 4+4, männlicher Schluss",
+        (0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1),
+        caesurae=(7,),
+        foot_size=2,
+        notes="Uhland-Typ; strenge jambische Alternation; 4+4 Hebungen; männliche Kadenz",
+    ))
+
     return forms
 
 

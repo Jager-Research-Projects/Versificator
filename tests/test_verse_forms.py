@@ -464,3 +464,116 @@ def test_anacrusis_field_on_verse_form_match():
     matches = match_verse_forms(pattern, analyses)
     for m in matches:
         assert isinstance(m.anacrusis, bool)
+
+
+# ---------------------------------------------------------------------------
+# Nibelungen- and Uhland-Langzeilen
+# ---------------------------------------------------------------------------
+
+def _long_analyses(syllable_counts: list[int]):
+    """Wrapper with an explicit long token list."""
+    return _make_token_analyses(syllable_counts)
+
+
+def test_nibelungen_4_3_maennlich_in_catalogue():
+    assert any(f.name == "Nibelungen-Langzeile, 4+3, männlicher Schluss" for f in VERSE_FORMS)
+
+
+def test_nibelungen_4_3_weiblich_in_catalogue():
+    assert any(f.name == "Nibelungen-Langzeile, 4+3, weiblicher Schluss" for f in VERSE_FORMS)
+
+
+def test_nibelungen_4_4_maennlich_in_catalogue():
+    assert any(f.name == "Nibelungen-Langzeile, 4+4, männlicher Schluss" for f in VERSE_FORMS)
+
+
+def test_nibelungen_4_4_weiblich_in_catalogue():
+    assert any(f.name == "Nibelungen-Langzeile, 4+4, weiblicher Schluss" for f in VERSE_FORMS)
+
+
+def test_uhland_4_3_maennlich_in_catalogue():
+    assert any(f.name == "Uhland-Langzeile, 4+3, männlicher Schluss" for f in VERSE_FORMS)
+
+
+def test_uhland_4_3_weiblich_in_catalogue():
+    assert any(f.name == "Uhland-Langzeile, 4+3, weiblicher Schluss" for f in VERSE_FORMS)
+
+
+def test_uhland_4_4_maennlich_in_catalogue():
+    assert any(f.name == "Uhland-Langzeile, 4+4, männlicher Schluss" for f in VERSE_FORMS)
+
+
+def test_uhland_4_4_weiblich_in_catalogue():
+    assert any(f.name == "Uhland-Langzeile, 4+4, weiblicher Schluss" for f in VERSE_FORMS)
+
+
+def test_nibelungen_4_3_maennlich_perfect_score():
+    """x / × 7 (14 syl) scores 0.0 against Nibelungen 4+3 männlich."""
+    form = next(f for f in VERSE_FORMS if f.name == "Nibelungen-Langzeile, 4+3, männlicher Schluss")
+    pattern = [FLEX, 1] * 7   # 14 syllables: x / x / x / x / x / x / x /
+    score, *_ = _score_against_form(pattern, form, {7})  # caesura at pos 7
+    assert score == 0.0
+
+
+def test_nibelungen_4_3_weiblich_perfect_score():
+    """x / × 7 + ∪ (15 syl) scores 0.0 against Nibelungen 4+3 weiblich."""
+    form = next(f for f in VERSE_FORMS if f.name == "Nibelungen-Langzeile, 4+3, weiblicher Schluss")
+    pattern = [FLEX, 1] * 7 + [0]   # 15 syllables
+    score, *_ = _score_against_form(pattern, form, {7})  # caesura at pos 7
+    assert score == 0.0
+
+
+def test_nibelungen_4_3_maennlich_with_anacrusis():
+    """A 15-syllable line starting with ∪ should match with anacrusis=True."""
+    form = next(f for f in VERSE_FORMS if f.name == "Nibelungen-Langzeile, 4+3, männlicher Schluss")
+    # ∪ x / x / x / x / x / x / x /  (15 syl, obs_off=1 → anacrusis)
+    pattern = [0] + [FLEX, 1] * 7
+    score, _, anacrusis = _score_against_form(pattern, form, set())
+    assert score < float("inf")
+    assert anacrusis is True
+
+
+def test_nibelungen_caesura_in_foot_pattern_str():
+    """Nibelungen forms must contain ‖ in their foot_pattern_str."""
+    analyses = _long_analyses([2, 2, 2, 2, 2, 2, 2])
+    pattern = [FLEX, 1] * 7
+    matches = match_verse_forms(pattern, analyses)
+    nibelungen = [m for m in matches if m.form_name.startswith("Nibelungen")]
+    assert nibelungen, "No Nibelungen form matched x/ pattern of length 14"
+    for m in nibelungen:
+        assert "‖" in m.foot_pattern_str, f"{m.form_name} missing ‖ in foot_pattern_str"
+
+
+def test_uhland_4_3_maennlich_perfect_score():
+    """∪ / × 7 (14 syl) scores 0.0 against Uhland 4+3 männlich."""
+    form = next(f for f in VERSE_FORMS if f.name == "Uhland-Langzeile, 4+3, männlicher Schluss")
+    pattern = [0, 1] * 7   # 14 syllables
+    score, *_ = _score_against_form(pattern, form, {7})  # caesura at pos 7
+    assert score == 0.0
+
+
+def test_uhland_4_3_weiblich_perfect_score():
+    """∪ / × 7 + ∪ (15 syl) scores 0.0 against Uhland 4+3 weiblich."""
+    form = next(f for f in VERSE_FORMS if f.name == "Uhland-Langzeile, 4+3, weiblicher Schluss")
+    pattern = [0, 1] * 7 + [0]   # 15 syllables
+    score, *_ = _score_against_form(pattern, form, {7})  # caesura at pos 7
+    assert score == 0.0
+
+
+def test_uhland_scores_better_than_nibelungen_for_strict_iamb():
+    """A strict ∪/ pattern should fit Uhland better than Nibelungen (FLEX penalty)."""
+    form_uhland = next(f for f in VERSE_FORMS if f.name == "Uhland-Langzeile, 4+3, männlicher Schluss")
+    form_nibel = next(f for f in VERSE_FORMS if f.name == "Nibelungen-Langzeile, 4+3, männlicher Schluss")
+    pattern = [0, 1] * 7
+    score_uhland, *_ = _score_against_form(pattern, form_uhland, set())
+    score_nibel, *_ = _score_against_form(pattern, form_nibel, set())
+    assert score_uhland <= score_nibel
+
+
+def test_short_verse_does_not_match_langzeile():
+    """A typical 10-syllable verse must not match Langzeilen (too short)."""
+    analyses = _make_token_analyses([2, 2, 2, 2, 2])
+    pattern = [0, 1] * 5   # 10 syllables
+    matches = match_verse_forms(pattern, analyses)
+    langzeilen = [m for m in matches if "Langzeile" in m.form_name]
+    assert langzeilen == [], f"Unexpected Langzeile match for 10-syl verse: {[m.form_name for m in langzeilen]}"

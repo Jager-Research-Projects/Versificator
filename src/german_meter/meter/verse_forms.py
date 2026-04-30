@@ -447,18 +447,41 @@ def _accentual_score(observed: list[int], form: VerseFormDefinition) -> float:
     return diff / max(expected, 1)
 
 
+def _cadence_ok_for_form(observed: list[int], form: VerseFormDefinition) -> bool | None:
+    """Check whether the last syllable of *observed* matches the form's expected cadence.
+
+    Returns ``True`` if the verse's final syllable stress matches the template's
+    last non-FLEX position, ``False`` for a Kadenzverletzung, and ``None`` for
+    accentual forms or fully-free endings.
+    """
+    if form.accentual or not observed:
+        return None
+    # Find the last non-FLEX template position (= expected cadence type)
+    last_tmpl: int | None = None
+    for p in reversed(form.pattern):
+        if p != FLEX:
+            last_tmpl = p
+            break
+    if last_tmpl is None:
+        return None
+    last_obs = 1 if observed[-1] > 0 else 0
+    return last_obs == last_tmpl
+
+
 def _score_against_form(
     observed: list[int],
     form: VerseFormDefinition,
     word_boundaries: set[int],
-) -> tuple[float, bool | None]:
-    """Return (score, caesura_valid) for matching *observed* against *form*.
+) -> tuple[float, bool | None, bool]:
+    """Return (score, caesura_valid, anacrusis) for matching *observed* against *form*.
 
-    Lower score = better match.  Returns (inf, None) if the match is
+    Lower score = better match.  Returns (inf, None, False) if the match is
     hopeless (e.g. length difference too large).
+    *anacrusis* is True when the best alignment required obs_off > 0, meaning
+    the verse has an initial unstressed syllable (Auftakt) before the pattern.
     """
     if form.accentual:
-        return _accentual_score(observed, form), None
+        return _accentual_score(observed, form), None, False
 
     template = list(form.pattern)
     obs_len = len(observed)
@@ -466,11 +489,12 @@ def _score_against_form(
 
     alignments = _generate_alignments(obs_len, tmpl_len)
     if not alignments:
-        return float("inf"), None
+        return float("inf"), None, False
 
     effective_len = max(obs_len, tmpl_len)
     best_score = float("inf")
     best_caesura: bool | None = None
+    best_anacrusis = False
 
     for obs_off, tmpl_off in alignments:
         penalty = _positional_penalty(observed, template, obs_off, tmpl_off)
@@ -485,8 +509,9 @@ def _score_against_form(
         if score < best_score:
             best_score = score
             best_caesura = cval
+            best_anacrusis = obs_off > 0
 
-    return best_score, best_caesura
+    return best_score, best_caesura, best_anacrusis
 
 
 # ------------------------------------------------------------------
@@ -522,14 +547,17 @@ def match_verse_forms(
 
     results: list[VerseFormMatch] = []
     for form in VERSE_FORMS:
-        score, caesura_valid = _score_against_form(normalised, form, word_boundaries)
+        score, caesura_valid, anacrusis = _score_against_form(normalised, form, word_boundaries)
         if score <= max_score:
+            cadence_ok = _cadence_ok_for_form(normalised, form)
             results.append(VerseFormMatch(
                 form_name=form.name,
                 score=round(score, 4),
                 caesura_valid=caesura_valid,
                 notes=form.notes,
                 foot_pattern_str=_format_foot_pattern(form.pattern, form.foot_size, form.caesurae),
+                anacrusis=anacrusis,
+                cadence_ok=cadence_ok,
             ))
 
     results.sort(key=lambda m: m.score)

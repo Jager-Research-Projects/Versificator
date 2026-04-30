@@ -557,7 +557,10 @@ def _render_verse_form_matches(result) -> None:
 
     # ── Alternation badge ───────────────────────────────────
     if result.alternation_type:
-        st.info(f"🔁 **{result.alternation_type}** — jede Silbe wechselt regelmäßig zwischen betont und unbetont, unabhängig von der konkreten Versmaß-Zuordnung.")
+        st.info(
+            f"🔁 **{result.alternation_type}** — jede Silbe wechselt regelmäßig zwischen "
+            "betont und unbetont, unabhängig von der konkreten Versmaß-Zuordnung."
+        )
 
     if not result.verse_form_matches:
         st.info(
@@ -575,33 +578,52 @@ def _render_verse_form_matches(result) -> None:
 
     for rank, match in enumerate(result.verse_form_matches, 1):
         fit_pct = max(0.0, 1.0 - match.score) * 100
+        fp = match.foot_pattern_str
+        is_duplicate = fp and fp in seen_patterns
+        if fp:
+            seen_patterns.setdefault(fp, rank)
 
-        # Colour-code the fit percentage
-        if fit_pct >= 90:
+        # ── Colour-coded Übereinstimmung + Kadenz-Ampel ──────────
+        if match.cadence_ok is False:
+            fit_label = f"🔴 {fit_pct:.0f} %"
+        elif fit_pct >= 90:
             fit_label = f"✅ {fit_pct:.0f} %"
         elif fit_pct >= 70:
             fit_label = f"🟡 {fit_pct:.0f} %"
         else:
             fit_label = f"🔴 {fit_pct:.0f} %"
 
-        # Detect whether this foot pattern was already shown
-        fp = match.foot_pattern_str
-        is_duplicate_pattern = fp and fp in seen_patterns
-        if fp:
-            seen_patterns.setdefault(fp, rank)
-
         with st.container(border=True):
             col1, col2, col3 = st.columns([4, 1, 1])
             with col1:
-                st.markdown(f"**{rank}. {match.form_name}**")
-                # Takteinteilung
+                # Form name + optional Auftakt badge
+                auftakt_badge = " *(mit Auftakt)*" if match.anacrusis else ""
+                st.markdown(f"**{rank}. {match.form_name}**{auftakt_badge}")
+
+                # Foot pattern — st.code for clear visibility of | and ‖
                 if fp:
-                    same_as = f" \u2014 selbe Taktstruktur wie Nr. {seen_patterns[fp]}" if is_duplicate_pattern else ""
-                    st.markdown(f"`{fp}`{same_as}")
+                    st.code(fp, language=None)
+                    if is_duplicate:
+                        st.caption(
+                            f"Selbe Taktstruktur wie Nr. {seen_patterns[fp]} "
+                            "— unterschiedliche Namen, gleiche metrische Einteilung."
+                        )
+
+                # Cadence violation note
+                if match.cadence_ok is False:
+                    st.error(
+                        "⛔ **Kadenzverletzung:** Das Versende stimmt nicht mit dem "
+                        "erwarteten Kadenztyp des Versmaßes überein "
+                        "(z. B. männlich statt weiblich). "
+                        "Diese Zuordnung ist daher fraglich."
+                    )
+
                 if match.notes:
                     st.caption(match.notes)
+
             with col2:
                 st.metric("Übereinstimmung", fit_label)
+
             with col3:
                 if match.caesura_valid is None:
                     caesura_label = "—"
@@ -615,9 +637,9 @@ def _render_verse_form_matches(result) -> None:
         "**Hinweis:** Gleiche Silbenstrukturen können mehreren Versmaßen zugeordnet werden. "
         "Die Übereinstimmung misst nur die metrische Passung, nicht Reim oder Strophenbau. "
         "Eine Zäsur gilt als ungültig, wenn sie innerhalb eines Wortes fiele. "
-        "Freie Füllungen (Knittelvers) sind mit ``x`` gekennzeichnet."
+        "Freie Füllungen sind mit `x` gekennzeichnet. "
+        "🔴 signalisiert Kadenzverletzung oder schlechte Passung."
     )
-
 
 def _render_ranked_candidates(result, output_format: str):
     st.markdown("### Top Metrical Candidates")

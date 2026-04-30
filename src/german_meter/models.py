@@ -58,7 +58,9 @@ class VerseFormMatch:
     score: float
     caesura_valid: bool | None  # None if form has no required caesura
     notes: str = ""
-    foot_pattern_str: str = ""  # formatted template, e.g. '∪ / | ∪ / | ∪ /'
+    foot_pattern_str: str = ""   # formatted template, e.g. '∪ / | ∪ / | ∪ /'
+    anacrusis: bool = False      # True if best alignment required an initial anacrusis
+    cadence_ok: bool | None = None  # None = accentual/unconstrained; False = Kadenzverletzung
 
 
 @dataclass(slots=True)

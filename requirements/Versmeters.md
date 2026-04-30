@@ -31,6 +31,34 @@ Anapäst, 4-hebig:             ∪ ∪ / | ∪ ∪ / | ∪ ∪ / | ∪ ∪ /
 
 ## häufige metrische Muster:
 
+Amphibrachischer Trimeter:
+∪ / ∪ | ∪ / ∪ | ∪ / ∪
+
+Amphibrachischer Tetrameter:
+∪ / ∪ | ∪ / ∪ | ∪ / ∪ | ∪ / ∪
+
+Amphibrachischer Tetrameter (katalektisch):
+∪ / ∪ | ∪ / ∪ | ∪ / ∪ | ∪ /
+
+Kretischer Dimeter:
+/ ∪ / | / ∪ /
+
+Kretischer Trimeter:
+/ ∪ / | / ∪ / | / ∪ /
+
+Choriambischer Dimeter:
+/ ∪ ∪ / | / ∪ ∪ /
+
+Choriambischer Trimeter:
+/ ∪ ∪ / | / ∪ ∪ / | / ∪ ∪ /
+
+Molossischer Vers:
+/ / / | / / /
+
+
+Choriambischer Trimete mit Auftakt:
+x x | / ∪ ∪ / | / ∪ ∪ /
+
 Blankvers:
 ∪ / | ∪ / | ∪ / | ∪ / | ∪ /
 = ungereimter fünfhebiger Jambus
@@ -108,3 +136,36 @@ x x | / ∪ ∪ | / ∪ | / x
 
 Pherekrateus, akzentmetrisch angenähert:
 x x | / ∪ ∪ | / x
+
+Jambus mit Amphibrachys-Ersatz:
+∪ / | ∪ / ∪ | ∪ /
+
+Trochäus mit Bacchius-Einschub:
+/ ∪ | / ∪ ∪ | / ∪
+
+Daktylus mit Kretikus:
+/ ∪ ∪ | / ∪ / | / ∪ ∪
+
+Nibelungen-Langzeile, 4+3, weiblicher Schluss:
+(∪) | x / | x / | x / | x / ‖ x / | x / | x / ∪
+
+Nibelungen-Langzeile, 4+3, männlicher Schluss:
+(∪) | x / | x / | x / | x / ‖ x / | x / | x /
+
+Nibelungen-Langzeile, 4+4, weiblicher Schluss:
+(∪) | x / | x / | x / | x / ‖ x / | x / | x / | x / ∪
+
+Nibelungen-Langzeile, 4+4, männlicher Schluss:
+(∪) | x / | x / | x / | x / ‖ x / | x / | x / | x /
+
+Uhland-Langzeile, 4+3, weiblicher Schluss:
+(∪) | ∪ / | ∪ / | ∪ / | ∪ / ‖ ∪ / | ∪ / | ∪ / ∪
+
+Uhland-Langzeile, 4+3, männlicher Schluss:
+(∪) | ∪ / | ∪ / | ∪ / | ∪ / ‖ ∪ / | ∪ / | ∪ /
+
+Uhland-Langzeile, 4+4, weiblicher Schluss:
+(∪) | ∪ / | ∪ / | ∪ / | ∪ / ‖ ∪ / | ∪ / | ∪ / | ∪ / ∪
+
+Uhland-Langzeile, 4+4, männlicher Schluss:
+(∪) | ∪ / | ∪ / | ∪ / | ∪ / ‖ ∪ / | ∪ / | ∪ / | ∪ /

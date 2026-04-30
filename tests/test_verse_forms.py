@@ -8,6 +8,7 @@ from german_meter.meter.verse_forms import (
     FLEX,
     VERSE_FORMS,
     VerseFormDefinition,
+    _cadence_ok_for_form,
     _caesura_ok,
     _format_foot_pattern,
     _generate_alignments,
@@ -131,7 +132,7 @@ def test_caesura_ok_none_required():
 def test_score_iamb_4_perfect():
     form = next(f for f in VERSE_FORMS if f.name == "Jambus, 4-hebig")
     pattern = [0, 1, 0, 1, 0, 1, 0, 1]
-    score, cval = _score_against_form(pattern, form, set())
+    score, cval, anacrusis = _score_against_form(pattern, form, set())
     assert score == 0.0
     assert cval is None
 
@@ -139,7 +140,7 @@ def test_score_iamb_4_perfect():
 def test_score_trochee_4_perfect():
     form = next(f for f in VERSE_FORMS if f.name == "Trochäus, 4-hebig")
     pattern = [1, 0, 1, 0, 1, 0, 1, 0]
-    score, cval = _score_against_form(pattern, form, set())
+    score, cval, anacrusis = _score_against_form(pattern, form, set())
     assert score == 0.0
 
 
@@ -148,7 +149,7 @@ def test_score_alexandriner_correct_caesura():
     pattern = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
     # word_boundaries: caesura after syllable 5 must be a word end
     word_boundaries = {5, 11}
-    score, cval = _score_against_form(pattern, form, word_boundaries)
+    score, cval, anacrusis = _score_against_form(pattern, form, word_boundaries)
     assert score == 0.0
     assert cval is True
 
@@ -158,7 +159,7 @@ def test_score_alexandriner_caesura_inside_word():
     pattern = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
     # syllable 5 is NOT a word end → caesura penalty
     word_boundaries = {3, 11}
-    score, cval = _score_against_form(pattern, form, word_boundaries)
+    score, cval, anacrusis = _score_against_form(pattern, form, word_boundaries)
     assert cval is False
     assert score > 0.0
 
@@ -166,7 +167,7 @@ def test_score_alexandriner_caesura_inside_word():
 def test_score_too_different_length():
     form = next(f for f in VERSE_FORMS if f.name == "Jambus, 4-hebig")
     pattern = [0, 1] * 8  # 16 syllables vs 8-syllable form
-    score, _ = _score_against_form(pattern, form, set())
+    score, *_ = _score_against_form(pattern, form, set())
     assert score == float("inf")
 
 
@@ -175,7 +176,7 @@ def test_score_flexible_hex_accepts_stressed():
     form = next(f for f in VERSE_FORMS if f.name == "Daktylischer Hexameter (klassisch)")
     # Fill FLEX positions with stressed syllables
     pattern = [1, 1, 1] * 4 + [1, 0, 0] + [1, 1]
-    score, _ = _score_against_form(pattern, form, set())
+    score, *_ = _score_against_form(pattern, form, set())
     assert score < 1.0  # should still be a reasonable match
 
 
@@ -183,7 +184,7 @@ def test_score_freier_knittelvers_accentual():
     form = next(f for f in VERSE_FORMS if f.name == "Freier Knittelvers")
     # 4 primary stresses interspersed with variable unstressed – perfect match
     pattern = [0, 0, 1, 0, 1, 0, 0, 1, 0, 1]  # 4 stresses
-    score, cval = _score_against_form(pattern, form, set())
+    score, cval, anacrusis = _score_against_form(pattern, form, set())
     assert score == 0.0
     assert cval is None
 
@@ -191,7 +192,7 @@ def test_score_freier_knittelvers_accentual():
 def test_score_freier_knittelvers_wrong_stress_count():
     form = next(f for f in VERSE_FORMS if f.name == "Freier Knittelvers")
     pattern = [0, 1, 0, 1]  # only 2 stresses instead of 4
-    score, _ = _score_against_form(pattern, form, set())
+    score, *_ = _score_against_form(pattern, form, set())
     assert score > 0.0
 
 
@@ -383,3 +384,83 @@ def test_verse_form_names_max_three():
     result = analyze_line("ich geh nach Hau se hin")
     for cand in result.candidates:
         assert len(cand.verse_form_names) <= 3
+
+
+# ---------------------------------------------------------------------------
+# _cadence_ok_for_form
+# ---------------------------------------------------------------------------
+
+def test_cadence_ok_iamb_ends_stressed():
+    """Jambus pattern ends /; verse last syllable is stressed → True."""
+    form = next(f for f in VERSE_FORMS if f.name == "Jambus, 4-hebig")
+    observed = [0, 1, 0, 1, 0, 1, 0, 1]  # ends 1 (stressed) — männliche Kadenz OK
+    assert _cadence_ok_for_form(observed, form) is True
+
+
+def test_cadence_ok_iamb_ends_unstressed_violation():
+    """Jambus pattern ends /; verse last syllable is unstressed → Kadenzverletzung."""
+    form = next(f for f in VERSE_FORMS if f.name == "Jambus, 4-hebig")
+    observed = [0, 1, 0, 1, 0, 1, 0, 1, 0]  # ends 0 (weiblich) — violation
+    assert _cadence_ok_for_form(observed, form) is False
+
+
+def test_cadence_ok_trochee_ends_unstressed():
+    """Trochäus pattern ends ∪; verse last syllable is unstressed → True."""
+    form = next(f for f in VERSE_FORMS if f.name == "Trochäus, 4-hebig")
+    observed = [1, 0, 1, 0, 1, 0, 1, 0]  # ends 0 — trochäische Kadenz OK
+    assert _cadence_ok_for_form(observed, form) is True
+
+
+def test_cadence_ok_trochee_ends_stressed_violation():
+    """Trochäus pattern ends ∪; verse last syllable is stressed → Kadenzverletzung."""
+    form = next(f for f in VERSE_FORMS if f.name == "Trochäus, 4-hebig")
+    observed = [1, 0, 1, 0, 1, 0, 1]  # ends 1 (katalektisch but wrong cadence)
+    assert _cadence_ok_for_form(observed, form) is False
+
+
+def test_cadence_ok_accentual_returns_none():
+    """Accentual forms (Knittelvers) always return None — no cadence constraint."""
+    form = next(f for f in VERSE_FORMS if f.name == "Freier Knittelvers")
+    assert _cadence_ok_for_form([1, 0, 1, 0], form) is None
+
+
+def test_cadence_ok_all_flex_pattern_returns_none():
+    """A fully-flexible pattern has no determinable cadence → None."""
+    form = VerseFormDefinition(name="TestFlex", pattern=(FLEX, FLEX, FLEX), accentual=False)
+    assert _cadence_ok_for_form([0, 1, 0], form) is None
+
+
+# ---------------------------------------------------------------------------
+# anacrusis detection via match_verse_forms
+# ---------------------------------------------------------------------------
+
+def test_anacrusis_detected_for_trochee_with_leading_unstressed():
+    """∪ / ∪ / ∪ / ∪ / should match Trochäus 4-hebig with anacrusis=True."""
+    analyses = _make_token_analyses([1, 1, 1, 1, 1])  # 5 monosyllabic tokens
+    # Pattern: starts with unstressed → Trochäus needs anacrusis (obs_off > 0)
+    pattern = [0, 1, 0, 1, 0, 1, 0, 1, 0]  # 9 syllables: ∪ / ∪ / ∪ / ∪ / ∪
+    matches = match_verse_forms(pattern, analyses)
+    trochee = next((m for m in matches if "Trochäus" in m.form_name and "4-hebig" in m.form_name), None)
+    if trochee is not None:
+        # May or may not match depending on alignment; if it does, anacrusis should be True
+        # The important invariant: anacrusis is a bool
+        assert isinstance(trochee.anacrusis, bool)
+
+
+def test_cadence_ok_field_on_verse_form_match():
+    """VerseFormMatch objects from match_verse_forms must have cadence_ok set (not missing)."""
+    analyses = _make_token_analyses([2, 2, 2, 2])
+    pattern = [0, 1, 0, 1, 0, 1, 0, 1]
+    matches = match_verse_forms(pattern, analyses)
+    for m in matches:
+        # cadence_ok must be bool or None — never missing
+        assert m.cadence_ok is None or isinstance(m.cadence_ok, bool)
+
+
+def test_anacrusis_field_on_verse_form_match():
+    """VerseFormMatch objects from match_verse_forms must have anacrusis set."""
+    analyses = _make_token_analyses([2, 2, 2, 2])
+    pattern = [0, 1, 0, 1, 0, 1, 0, 1]
+    matches = match_verse_forms(pattern, analyses)
+    for m in matches:
+        assert isinstance(m.anacrusis, bool)

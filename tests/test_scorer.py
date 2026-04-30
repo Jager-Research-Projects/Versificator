@@ -131,3 +131,134 @@ def test_short_line_with_two_function_words_and_final_content_word_does_not_cras
     result = analyze_line("und auf Baum", top_k=5)
 
     assert result.candidates
+
+
+# ---------------------------------------------------------------------------
+# Hebungsprall and verse-form coherence bonus
+# ---------------------------------------------------------------------------
+
+def _make_fw_ta(text: str) -> TokenAnalysis:
+    tok = Token(text=text, normalized=text.lower(), is_function_word=True)
+    return TokenAnalysis(
+        token=tok,
+        syllables=[text],
+        stress_candidates=[
+            StressCandidate(pattern=[0], confidence=0.92, source="function_word", notes=["function_word_weak"]),
+            StressCandidate(pattern=[2], confidence=0.88, source="test"),
+        ],
+    )
+
+
+def _make_cw_ta(text: str) -> TokenAnalysis:
+    tok = Token(text=text, normalized=text.lower(), is_function_word=False)
+    return TokenAnalysis(
+        token=tok,
+        syllables=[text],
+        stress_candidates=[StressCandidate(pattern=[2], confidence=0.95, source="test")],
+    )
+
+
+def test_hebungsprall_raises_penalty_for_adjacent_stressed_function_words():
+    """Two monosyllabic FWs both stressed and adjacent (not at line-end) → +1.0 Hebungsprall."""
+    from german_meter.meter.constraints import ConstraintWeights
+    from german_meter.meter.scorer import _token_position_penalties
+
+    ta_und = _make_fw_ta("und")
+    ta_so  = _make_fw_ta("so")
+    ta_cw  = _make_cw_ta("Gott")
+
+    schema = [1, 0, 1]
+    weights = ConstraintWeights()
+
+    # Both FWs stressed and adjacent (pair 0-1 is not the final pair) → Hebungsprall
+    choices_stressed   = [("und", (2,), ()), ("so", (2,), ()), ("gott", (2,), ())]
+    # Both FWs unstressed → no Hebungsprall
+    choices_unstressed = [("und", (0,), ()), ("so", (0,), ()), ("gott", (2,), ())]
+
+    p_stressed   = _token_position_penalties([ta_und, ta_so, ta_cw], schema, weights, choices_stressed)
+    p_unstressed = _token_position_penalties([ta_und, ta_so, ta_cw], schema, weights, choices_unstressed)
+
+    assert p_stressed > p_unstressed, (
+        f"Expected stressed reading ({p_stressed:.3f}) > unstressed ({p_unstressed:.3f})"
+    )
+
+
+def test_hebungsprall_does_not_fire_for_fw_next_to_polysyllabic_fw():
+    """Monosyllabic FW adjacent to the first syllable of a polysyllabic FW must NOT add Hebungsprall."""
+    from german_meter.meter.constraints import ConstraintWeights
+    from german_meter.meter.scorer import _token_position_penalties
+
+    ta_dir = _make_fw_ta("dir")   # monosyllabic FW
+    tok_keine = Token(text="keine", normalized="keine", is_function_word=True)
+    ta_keine  = TokenAnalysis(
+        token=tok_keine,
+        syllables=["kei", "ne"],
+        stress_candidates=[StressCandidate(pattern=[2, 0], confidence=0.95, source="test")],
+    )
+    ta_cw = _make_cw_ta("Schloss")
+
+    schema  = [0, 1, 0, 1]  # 4 positions: dir kei ne Schloss
+    weights = ConstraintWeights()
+
+    # "dir" stressed (2) + "kei" (of "keine") stressed (2,0)
+    choices_stressed   = [("dir", (2,), ()), ("keine", (2, 0), ()), ("schloss", (2,), ())]
+    choices_unstressed = [("dir", (0,), ()), ("keine", (2, 0), ()), ("schloss", (2,), ())]
+
+    p_s = _token_position_penalties([ta_dir, ta_keine, ta_cw], schema, weights, choices_stressed)
+    p_u = _token_position_penalties([ta_dir, ta_keine, ta_cw], schema, weights, choices_unstressed)
+
+    # The Hebungsprall for dir+kei must NOT fire (keine is polysyllabic → r_fw=False).
+    # The difference should be explained only by alignment, not by +1.0 Hebungsprall.
+    # dir stressed on schema[0]=0 → alignment +3.0; dir unstressed on schema[0]=0 → 0.
+    # Exact difference is 3.0 (primary_on_weak) + possible FW-on-strong diff, NOT 4.0 (with Hebungsprall).
+    diff = p_s - p_u
+    assert diff < 3.5, f"Difference {diff:.3f} unexpectedly large — Hebungsprall may have fired incorrectly"
+
+
+def test_function_word_in_perfect_dip_gets_coherence_bonus():
+    """Unstressed monosyllabic FW on weak schema position flanked by two strong positions → bonus."""
+    from german_meter.meter.constraints import ConstraintWeights
+    from german_meter.meter.scorer import _token_position_penalties
+
+    ta_cw_l = _make_cw_ta("hoch")
+    ta_fw   = _make_fw_ta("und")
+    ta_cw_r = _make_cw_ta("hehr")
+
+    weights = ConstraintWeights()
+
+    # "und" unstressed on weak position, flanked by two strong positions: perfect Senkung
+    schema_dip = [1, 0, 1]
+    # "und" on strong position: no coherence bonus
+    schema_strong = [1, 1, 1]
+
+    choices = [("hoch", (2,), ()), ("und", (0,), ()), ("hehr", (2,), ())]
+
+    p_dip    = _token_position_penalties([ta_cw_l, ta_fw, ta_cw_r], schema_dip,    weights, choices)
+    p_strong = _token_position_penalties([ta_cw_l, ta_fw, ta_cw_r], schema_strong, weights, choices)
+
+    assert p_dip < p_strong, (
+        f"Expected dip penalty ({p_dip:.3f}) < strong-position penalty ({p_strong:.3f})"
+    )
+
+
+def test_coherence_bonus_not_given_when_function_word_is_stressed_on_weak_position():
+    """A stressed FW on a weak schema position must NOT receive the coherence bonus."""
+    from german_meter.meter.constraints import ConstraintWeights
+    from german_meter.meter.scorer import _token_position_penalties
+
+    ta_cw_l = _make_cw_ta("hoch")
+    ta_fw   = _make_fw_ta("und")
+    ta_cw_r = _make_cw_ta("hehr")
+
+    schema  = [1, 0, 1]
+    weights = ConstraintWeights()
+
+    choices_stressed   = [("hoch", (2,), ()), ("und", (2,), ()), ("hehr", (2,), ())]
+    choices_unstressed = [("hoch", (2,), ()), ("und", (0,), ()), ("hehr", (2,), ())]
+
+    p_stressed   = _token_position_penalties([ta_cw_l, ta_fw, ta_cw_r], schema, weights, choices_stressed)
+    p_unstressed = _token_position_penalties([ta_cw_l, ta_fw, ta_cw_r], schema, weights, choices_unstressed)
+
+    # Stressed FW on weak position: already penalised by primary_on_weak alignment
+    # Unstressed FW on weak position: receives coherence bonus → lower penalty
+    assert p_unstressed < p_stressed

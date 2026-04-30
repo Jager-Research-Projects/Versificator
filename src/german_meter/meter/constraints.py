@@ -10,7 +10,7 @@ class ConstraintWeights:
     primary_on_weak: float = 3.0
     unstressed_on_strong: float = 1.5
     secondary_flexible: float = 0.3
-    function_word_on_strong: float = 0.5
+    function_word_on_strong: float = 0.65
     inflection_on_strong: float = 0.6
 
 

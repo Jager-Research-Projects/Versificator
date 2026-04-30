@@ -114,40 +114,56 @@ def _token_position_penalties(
     token_choices: list[tuple[str, tuple[int, ...], tuple[str, ...]]],
 ) -> float:
     penalty = 0.0
-    offset = 0
-    # Hebungsprall-Kontextstrafe: / / / ∪ für Funktionswort + Funktionswort + Inhaltswort
-    for idx in range(len(token_analyses) - 2):
-        t1, t2, t3 = token_analyses[idx:idx+3]
-        # Zwei einsilbige Funktionswörter gefolgt von Inhaltswort mit mindestens einer Silbe
-        if (
-            t1.token.is_function_word and len(t1.syllables) == 1
-            and t2.token.is_function_word and len(t2.syllables) == 1
-            and not t3.token.is_function_word and len(t3.syllables) >= 1
-        ):
-            # Positionen im Gesamtschema
-            pos1 = sum(len(t.syllables) for t in token_analyses[:idx])
-            pos2 = pos1 + 1
-            pos3 = pos2 + 1
-            # Prüfe auf / / / ∪-Muster
-            if (
-                pos3 + 1 < len(schema_pattern)
-                and schema_pattern[pos1] == 1
-                and schema_pattern[pos2] == 1
-                and schema_pattern[pos3] == 1
-                and schema_pattern[pos3+1] == 0
-            ):
-                penalty += 1.2  # Hebungsprall ist sehr unwahrscheinlich
-            # Optional: Bonus für ∪ / ∪ /
-            if (
-                pos3 + 1 < len(schema_pattern)
-                and schema_pattern[pos1] == 0
-                and schema_pattern[pos2] == 1
-                and schema_pattern[pos3] == 0
-                and schema_pattern[pos3+1] == 1
-            ):
-                penalty -= 0.5  # Iambus in diesem Kontext bevorzugen
 
-    # Standard-Penalties
+    # ── Syllable→token map used by Hebungsprall and coherence detection ───────
+    _syl_to_ta: list[TokenAnalysis] = []
+    for _ta in token_analyses:
+        for _ in _ta.syllables:
+            _syl_to_ta.append(_ta)
+
+    # ── Flat chosen-stress sequence ───────────────────────────────────────────
+    _chosen: list[int] = []
+    for _idx2, _ta in enumerate(token_analyses):
+        _ch = list(token_choices[_idx2][1]) if _idx2 < len(token_choices) else [0] * len(_ta.syllables)
+        _chosen.extend(_ch)
+
+    # ── Hebungsprall: stress clash involving a monosyllabic function word ─────
+    # When two adjacent syllables are both stressed in the chosen reading and at
+    # least one belongs to a monosyllabic function word, the result is an
+    # unnatural stress clash.  The very last syllable pair is excluded because
+    # line-final stress accumulation (e.g. "ist Ruh") is metrically legitimate.
+    for _spos in range(len(_chosen) - 1):
+        if _chosen[_spos] <= 0 or _chosen[_spos + 1] <= 0:
+            continue
+        if _spos + 1 >= len(_chosen) - 1:
+            continue  # exclude the final syllable pair
+        _ta_l = _syl_to_ta[_spos] if _spos < len(_syl_to_ta) else None
+        _ta_r = _syl_to_ta[_spos + 1] if _spos + 1 < len(_syl_to_ta) else None
+        _l_fw = _ta_l is not None and _ta_l.token.is_function_word and len(_ta_l.syllables) == 1
+        _r_fw = _ta_r is not None and _ta_r.token.is_function_word and len(_ta_r.syllables) == 1
+        if _l_fw and _r_fw:
+            penalty += 1.0
+
+    # ── Verse-form coherence bonus ────────────────────────────────────────────
+    # A monosyllabic function word that is chosen as UNSTRESSED and falls on a
+    # WEAK schema position flanked by STRONG positions is the prototypical
+    # alternating Senkung of iambic/trochaic verse.  Reward this placement to
+    # prefer readings that fit a regular verse form.
+    for _spos, _ta in enumerate(_syl_to_ta):
+        if not (_ta.token.is_function_word and len(_ta.syllables) == 1):
+            continue
+        if _spos >= len(schema_pattern) or schema_pattern[_spos] != 0:
+            continue
+        if _spos < len(_chosen) and _chosen[_spos] > 0:
+            continue  # stressed on weak position – alignment already penalises this
+        _left_strong = _spos > 0 and schema_pattern[_spos - 1] == 1
+        _right_strong = _spos + 1 < len(schema_pattern) and schema_pattern[_spos + 1] == 1
+        if _left_strong and _right_strong:
+            penalty -= 0.45   # perfect Senkung flanked by two Hebungen
+        elif _left_strong or _right_strong:
+            penalty -= 0.20   # one adjacent Hebung
+
+    # ── Standard per-token penalties ─────────────────────────────────────────
     offset = 0
     for idx, analysis in enumerate(token_analyses):
         syllable_len = len(analysis.syllables)

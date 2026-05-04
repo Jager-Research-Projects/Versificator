@@ -546,46 +546,106 @@ def _score_against_form(
     observed: list[int],
     form: VerseFormDefinition,
     word_boundaries: set[int],
-) -> tuple[float, bool | None, bool]:
-    """Return (score, caesura_valid, anacrusis) for matching *observed* against *form*.
+) -> tuple[float, bool | None, bool, int | None]:
+    """Return (score, caesura_valid, anacrusis, caesura_position) for matching *observed* against *form*.
 
-    Lower score = better match.  Returns (inf, None, False) if the match is
+    Lower score = better match.  Returns (inf, None, False, None) if the match is
     hopeless (e.g. length difference too large).
-    *anacrusis* is True when the best alignment required obs_off > 0, meaning
-    the verse has an initial unstressed syllable (Auftakt) before the pattern.
+    *anacrusis* is True when the best alignment required obs_off > 0 for the first
+    (or only) half, meaning the verse has an initial unstressed syllable (Auftakt).
+    *caesura_position* is the 0-based syllable index of the last syllable of the
+    first half (i.e. the caesura falls between positions caesura_position and
+    caesura_position+1).  None for forms without a defined caesura.
     """
     if form.accentual:
-        return _accentual_score(observed, form), None, False
+        return _accentual_score(observed, form), None, False, None
 
     template = list(form.pattern)
     obs_len = len(observed)
     tmpl_len = len(template)
 
-    alignments = _generate_alignments(obs_len, tmpl_len)
-    if not alignments:
-        return float("inf"), None, False
+    # ── Forms without caesurae: linear alignment (original behaviour) ─────
+    if not form.caesurae:
+        alignments = _generate_alignments(obs_len, tmpl_len)
+        if not alignments:
+            return float("inf"), None, False, None
 
+        effective_len = max(obs_len, tmpl_len)
+        best_score = float("inf")
+        best_anacrusis = False
+
+        for obs_off, tmpl_off in alignments:
+            penalty = _positional_penalty(observed, template, obs_off, tmpl_off)
+            score = penalty / effective_len
+            if score < best_score:
+                best_score = score
+                best_anacrusis = obs_off > 0
+
+        return best_score, None, best_anacrusis, None
+
+    # ── Forms with caesurae: independent split alignment ──────────────────
+    # Each half (before/after caesura) is aligned independently against its
+    # template sub-sequence.  This means the second half may have its own
+    # Auftakt, correctly modelling forms like Nibelungen/Uhland.
+    # Only the first caesura is used; forms with multiple caesurae are rare
+    # and not yet split recursively.
+    caesura_c = form.caesurae[0]  # template index after which caesura falls
+    left_tmpl = template[: caesura_c + 1]
+    right_tmpl = template[caesura_c + 1 :]
     effective_len = max(obs_len, tmpl_len)
+
     best_score = float("inf")
-    best_caesura: bool | None = None
+    best_cval: bool | None = None
     best_anacrusis = False
+    best_caes_pos: int | None = None
 
-    for obs_off, tmpl_off in alignments:
-        penalty = _positional_penalty(observed, template, obs_off, tmpl_off)
-        score = penalty / effective_len
+    # Candidate split positions: all word boundaries + a window around the
+    # expected caesura index (for cases where no exact word boundary lands there).
+    candidates: set[int] = set(word_boundaries)
+    for delta in range(-2, 3):
+        p = caesura_c + delta
+        if 0 <= p < obs_len - 1:
+            candidates.add(p)
 
-        cval: bool | None = None
-        if form.caesurae:
-            cval = _caesura_ok(form.caesurae, obs_len, obs_off, tmpl_off, word_boundaries)
-            if not cval:
-                score += _CAESURA_PENALTY
+    for split_pos in sorted(candidates):
+        if split_pos < 0 or split_pos >= obs_len - 1:
+            continue  # need at least one syllable on each side
 
-        if score < best_score:
-            best_score = score
-            best_caesura = cval
-            best_anacrusis = obs_off > 0
+        left_obs = observed[: split_pos + 1]
+        right_obs = observed[split_pos + 1 :]
 
-    return best_score, best_caesura, best_anacrusis
+        left_aligns = _generate_alignments(len(left_obs), len(left_tmpl))
+        right_aligns = _generate_alignments(len(right_obs), len(right_tmpl))
+        if not left_aligns or not right_aligns:
+            continue
+
+        # Score left half (also captures global Auftakt)
+        best_left = float("inf")
+        left_anacrusis = False
+        for oo, to in left_aligns:
+            p1 = _positional_penalty(left_obs, left_tmpl, oo, to)
+            if p1 < best_left:
+                best_left = p1
+                left_anacrusis = oo > 0
+
+        # Score right half (may independently have Auftakt — not surfaced in output)
+        best_right = min(
+            _positional_penalty(right_obs, right_tmpl, oo, to)
+            for oo, to in right_aligns
+        )
+
+        cval = split_pos in word_boundaries
+        penalty = (best_left + best_right) / effective_len
+        if not cval:
+            penalty += _CAESURA_PENALTY
+
+        if penalty < best_score:
+            best_score = penalty
+            best_cval = cval
+            best_anacrusis = left_anacrusis
+            best_caes_pos = split_pos
+
+    return best_score, best_cval, best_anacrusis, best_caes_pos
 
 
 # ------------------------------------------------------------------
@@ -621,7 +681,7 @@ def match_verse_forms(
 
     results: list[VerseFormMatch] = []
     for form in VERSE_FORMS:
-        score, caesura_valid, anacrusis = _score_against_form(normalised, form, word_boundaries)
+        score, caesura_valid, anacrusis, caes_pos = _score_against_form(normalised, form, word_boundaries)
         if score <= max_score:
             cadence_ok = _cadence_ok_for_form(normalised, form)
             results.append(VerseFormMatch(
@@ -632,6 +692,7 @@ def match_verse_forms(
                 foot_pattern_str=_format_foot_pattern(form.pattern, form.foot_size, form.caesurae),
                 anacrusis=anacrusis,
                 cadence_ok=cadence_ok,
+                caesura_position=caes_pos,
             ))
 
     results.sort(key=lambda m: m.score)

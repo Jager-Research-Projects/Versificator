@@ -609,6 +609,24 @@ def _render_verse_form_matches(result) -> None:
                             "— unterschiedliche Namen, gleiche metrische Einteilung."
                         )
 
+                # Observed pattern with detected caesura marker
+                if match.caesura_position is not None and best_pattern:
+                    syms = ["/" if v > 0 else "∪" for v in best_pattern]
+                    cp = match.caesura_position
+                    if 0 <= cp < len(syms) - 1:
+                        syms.insert(cp + 1, "‖")
+                    st.code(" ".join(syms), language=None)
+                    st.caption("Beobachtetes Muster mit erkannter Zäsurposition")
+
+                # Observed pattern with detected caesura marker
+                if match.caesura_position is not None and best_pattern:
+                    syms = ["/" if v > 0 else "∪" for v in best_pattern]
+                    cp = match.caesura_position
+                    if 0 <= cp < len(syms) - 1:
+                        syms.insert(cp + 1, "‖")
+                    st.code(" ".join(syms), language=None)
+                    st.caption("Beobachtetes Muster mit erkannter Zäsurposition")
+
                 # Cadence violation note
                 if match.cadence_ok is False:
                     st.error(

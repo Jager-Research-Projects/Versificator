@@ -132,7 +132,7 @@ def test_caesura_ok_none_required():
 def test_score_iamb_4_perfect():
     form = next(f for f in VERSE_FORMS if f.name == "Jambus, 4-hebig")
     pattern = [0, 1, 0, 1, 0, 1, 0, 1]
-    score, cval, anacrusis = _score_against_form(pattern, form, set())
+    score, cval, anacrusis, *_ = _score_against_form(pattern, form, set())
     assert score == 0.0
     assert cval is None
 
@@ -140,7 +140,7 @@ def test_score_iamb_4_perfect():
 def test_score_trochee_4_perfect():
     form = next(f for f in VERSE_FORMS if f.name == "Trochäus, 4-hebig")
     pattern = [1, 0, 1, 0, 1, 0, 1, 0]
-    score, cval, anacrusis = _score_against_form(pattern, form, set())
+    score, cval, anacrusis, *_ = _score_against_form(pattern, form, set())
     assert score == 0.0
 
 
@@ -149,7 +149,7 @@ def test_score_alexandriner_correct_caesura():
     pattern = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
     # word_boundaries: caesura after syllable 5 must be a word end
     word_boundaries = {5, 11}
-    score, cval, anacrusis = _score_against_form(pattern, form, word_boundaries)
+    score, cval, anacrusis, *_ = _score_against_form(pattern, form, word_boundaries)
     assert score == 0.0
     assert cval is True
 
@@ -159,7 +159,7 @@ def test_score_alexandriner_caesura_inside_word():
     pattern = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
     # syllable 5 is NOT a word end → caesura penalty
     word_boundaries = {3, 11}
-    score, cval, anacrusis = _score_against_form(pattern, form, word_boundaries)
+    score, cval, anacrusis, *_ = _score_against_form(pattern, form, word_boundaries)
     assert cval is False
     assert score > 0.0
 
@@ -184,7 +184,7 @@ def test_score_freier_knittelvers_accentual():
     form = next(f for f in VERSE_FORMS if f.name == "Freier Knittelvers")
     # 4 primary stresses interspersed with variable unstressed – perfect match
     pattern = [0, 0, 1, 0, 1, 0, 0, 1, 0, 1]  # 4 stresses
-    score, cval, anacrusis = _score_against_form(pattern, form, set())
+    score, cval, anacrusis, *_ = _score_against_form(pattern, form, set())
     assert score == 0.0
     assert cval is None
 
@@ -226,15 +226,16 @@ def test_match_verse_forms_alexandriner_good_caesura():
 
 
 def test_match_verse_forms_alexandriner_bad_caesura():
-    """Alexandriner where syllable 5 falls inside a word → caesura invalid."""
-    # One long token covers syllables 0-6 → word boundary at 6, not 5
-    analyses = _make_token_analyses([7, 5])
+    """Alexandriner where no word boundary is near the caesura position → caesura invalid."""
+    # One long token spans all 12 syllables → word boundary only at 11 (end of line)
+    analyses = _make_token_analyses([12])
+    word_boundaries = _word_boundary_positions(analyses)
+    form = next(f for f in VERSE_FORMS if f.name == "Alexandriner")
     pattern = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
 
-    matches = match_verse_forms(pattern, analyses)
-    alex = next((m for m in matches if m.form_name == "Alexandriner"), None)
-    assert alex is not None
-    assert alex.caesura_valid is False
+    score, cval, _anacrusis, _caes_pos = _score_against_form(pattern, form, word_boundaries)
+    assert score < float("inf")
+    assert cval is False
 
 
 def test_match_verse_forms_returns_verse_form_match_instances():
@@ -528,7 +529,7 @@ def test_nibelungen_4_3_maennlich_with_anacrusis():
     form = next(f for f in VERSE_FORMS if f.name == "Nibelungen-Langzeile, 4+3, männlicher Schluss")
     # ∪ x / x / x / x / x / x / x /  (15 syl, obs_off=1 → anacrusis)
     pattern = [0] + [FLEX, 1] * 7
-    score, _, anacrusis = _score_against_form(pattern, form, set())
+    score, _, anacrusis, *__ = _score_against_form(pattern, form, set())
     assert score < float("inf")
     assert anacrusis is True
 

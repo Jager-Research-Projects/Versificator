@@ -61,6 +61,7 @@ class VerseFormMatch:
     foot_pattern_str: str = ""   # formatted template, e.g. '∪ / | ∪ / | ∪ /'
     anacrusis: bool = False      # True if best alignment required an initial anacrusis
     cadence_ok: bool | None = None  # None = accentual/unconstrained; False = Kadenzverletzung
+    caesura_position: int | None = None  # 0-based syllable index of last syllable before caesura
 
 
 @dataclass(slots=True)

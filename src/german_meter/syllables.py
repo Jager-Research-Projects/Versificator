@@ -5,11 +5,12 @@ from __future__ import annotations
 import re
 
 # Match a single syllable nucleus: German diphthong (au, ei, ai, eu, äu, ie)
-# or a single vowel.  Diphthongs are listed first so the alternation engine
-# consumes them as one unit before the single-vowel fallback can split them.
-# This prevents "aue" (blau-e, treu-e …) from being swallowed as one nucleus.
+# or a long-vowel digraph (ee, aa, oo, ii) or a single vowel.
+# Listed in decreasing length so the alternation engine consumes the longest
+# match first, preventing "ee" from being split into two nuclei and
+# "aue" (blau-e, treu-e …) from being swallowed as one nucleus.
 _VOWEL_GROUP_RE = re.compile(
-    r"(?:ei|ai|au|eu|äu|ie|[aeiouyäöü])",
+    r"(?:ei|ai|au|eu|äu|ie|ee|aa|oo|ii|[aeiouyäöü])",
     re.UNICODE | re.IGNORECASE,
 )
 

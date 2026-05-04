@@ -9,6 +9,8 @@ _IPA_STRESS_SECONDARY = "ˌ"
 _IPA_VOWELS = set("aeiouyAEIOUYɐɑɒæɔəɛɜɞɪʊøœʏɯɨʉɶɒɤʌoäöü")
 _IPA_SYLLABIC_MARKS = {"̩", "̍"}
 _IPA_SYLLABIC_CONSONANTS = set("mnlrɹʁŋ")
+# U+032F COMBINING INVERTED BREVE BELOW: marks a sound as non-syllabic (e.g. ɐ̯ = vocalized R glide)
+_IPA_NON_SYLLABIC = "\u032f"
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,11 +84,17 @@ def ipa_to_stress(ipa: str) -> list[int]:
 
 def _is_nucleus_start(chars: list[str], index: int, previous_is_nucleus: bool) -> bool:
     char = chars[index]
+    # A vowel followed immediately by the non-syllabic diacritic ̯ (U+032F) is
+    # a glide / vocalized-R onset, not a syllable nucleus (e.g. ɐ̯ in "Meer").
+    if _is_vowel(char) and index + 1 < len(chars) and chars[index + 1] == _IPA_NON_SYLLABIC:
+        return False
     return (_is_vowel(char) or _is_syllabic_consonant_start(chars, index)) and not previous_is_nucleus
 
 
 def _is_nucleus_char(chars: list[str], index: int) -> bool:
     char = chars[index]
+    if _is_vowel(char) and index + 1 < len(chars) and chars[index + 1] == _IPA_NON_SYLLABIC:
+        return False
     return _is_vowel(char) or _is_syllabic_consonant_start(chars, index) or char in _IPA_SYLLABIC_MARKS
 
 

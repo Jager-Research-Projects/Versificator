@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import re
 
-_VOWEL_GROUP_RE = re.compile(r"[aeiouyAEIOUYäöüÄÖÜ]+", re.UNICODE)
+# Match a single syllable nucleus: German diphthong (au, ei, ai, eu, äu, ie)
+# or a single vowel.  Diphthongs are listed first so the alternation engine
+# consumes them as one unit before the single-vowel fallback can split them.
+# This prevents "aue" (blau-e, treu-e …) from being swallowed as one nucleus.
+_VOWEL_GROUP_RE = re.compile(
+    r"(?:ei|ai|au|eu|äu|ie|[aeiouyäöü])",
+    re.UNICODE | re.IGNORECASE,
+)
 
 # Common German prefixes for better syllable boundaries
 _PREFIXES = ("vor", "über", "unter", "durch", "nach", "auf", "ab", "an", "aus", "bei", "mit", "von")

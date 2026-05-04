@@ -35,7 +35,11 @@ def explain_score_line(token_analyses: list[TokenAnalysis], top_k: int = 10) -> 
                 token_choices,
             )
             confidence_penalty = 1.0 - confidence
-            score = alignment + token_penalty + confidence_penalty
+            # FLEX schemas are less specific: add a small base cost per unconstrained
+            # position so that strict alternating schemas (Jambus, Trochäus) are
+            # preferred when they fit equally well.
+            flex_penalty = schema_variant.pattern.count(-1) * 0.12
+            score = alignment + token_penalty + confidence_penalty + flex_penalty
             candidate = RankedCandidate(
                 schema=schema_variant.schema,
                 pattern=pattern,
@@ -149,11 +153,12 @@ def _token_position_penalties(
     # WEAK schema position flanked by STRONG positions is the prototypical
     # alternating Senkung of iambic/trochaic verse.  Reward this placement to
     # prefer readings that fit a regular verse form.
+    # FLEX positions (-1) are unconstrained: skip them (no bonus/penalty here).
     for _spos, _ta in enumerate(_syl_to_ta):
         if not (_ta.token.is_function_word and len(_ta.syllables) == 1):
             continue
         if _spos >= len(schema_pattern) or schema_pattern[_spos] != 0:
-            continue
+            continue  # FLEX (-1), strong (1), or out of range: skip
         if _spos < len(_chosen) and _chosen[_spos] > 0:
             continue  # stressed on weak position – alignment already penalises this
         _left_strong = _spos > 0 and schema_pattern[_spos - 1] == 1
@@ -169,6 +174,10 @@ def _token_position_penalties(
         syllable_len = len(analysis.syllables)
         token_positions = schema_pattern[offset : offset + syllable_len]
         chosen_pattern = list(token_choices[idx][1]) if idx < len(token_choices) else []
+
+        if not token_positions:
+            offset += syllable_len
+            continue
 
         penalty += _lexical_contradiction_penalty(analysis, chosen_pattern)
 

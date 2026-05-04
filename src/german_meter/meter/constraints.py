@@ -23,10 +23,16 @@ def detect_cadence(pattern: list[int]) -> str:
 
 
 def alignment_penalty(stress_pattern: list[int], schema_pattern: list[int], weights: ConstraintWeights) -> float:
-    """Penalty for stress-to-schema mismatch."""
+    """Penalty for stress-to-schema mismatch.
+
+    Schema positions with value -1 (FLEX / anceps) are unconstrained and
+    contribute no penalty regardless of the observed stress value.
+    """
 
     total = 0.0
     for stress, position in zip(stress_pattern, schema_pattern):
+        if position == -1:
+            continue  # FLEX / anceps: any stress value is acceptable
         if stress == 2 and position == 0:
             total += weights.primary_on_weak
         elif stress == 0 and position == 1:
